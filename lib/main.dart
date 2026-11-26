@@ -202,7 +202,19 @@ class _ReaderPageState extends State<ReaderPage> {
                   border: Border.symmetric(horizontal: BorderSide(color: const Color(0xFFB8D8D0).withOpacity(0.8), width: 1)),
                 )),
               )),
-            if (_cameraEnabled && _tracker.camera != null && _tracker.camera!.value.isInitialized)\n              Positioned(right: 12, top: 12, width: 104, height: 138, child: ClipRRect(\n                borderRadius: BorderRadius.circular(14),\n                child: Stack(fit: StackFit.expand, children: [\n                  CameraPreview(_tracker.camera!),\n                  Align(alignment: Alignment.bottomCenter, child: Container(\n                    padding: const EdgeInsets.all(5), color: Colors.black.withOpacity(0.55),\n                    child: Text(_tracker.calibrated ? 'GAZE ESTIMATE' : 'CALIBRATING',\n                      style: const TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 0.5)),\n                  )),\n                ]),\n              )),\n            Positioned(left: 14, top: 14, child: Container(
+            if (_cameraEnabled && _tracker.camera != null && _tracker.camera!.value.isInitialized)
+              Positioned(right: 12, top: 12, width: 104, height: 138, child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Stack(fit: StackFit.expand, children: [
+                  CameraPreview(_tracker.camera!),
+                  Align(alignment: Alignment.bottomCenter, child: Container(
+                    padding: const EdgeInsets.all(5), color: Colors.black.withOpacity(0.55),
+                    child: Text(_tracker.calibrated ? 'GAZE ESTIMATE' : 'CALIBRATING',
+                      style: const TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 0.5)),
+                  )),
+                ]),
+              )),
+            Positioned(left: 14, top: 14, child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.48), borderRadius: BorderRadius.circular(20)),
               child: const Text('DRAG THE LIGHT BAND', style: TextStyle(color: Colors.white, fontSize: 9, letterSpacing: 1.2)),
