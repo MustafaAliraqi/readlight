@@ -16,7 +16,7 @@ class ReadingTracker extends ChangeNotifier {
     enableTracking: true,
   ));
   bool running = false, busy = false, calibrated = false, _disposed = false;
-  void _notify() { if (!_disposed) _notify(); }
+  void _notify() { if (!_disposed) notifyListeners(); }
   String status = 'Camera off';
   double _neutralPitch = 0, _filtered = 0.46;
   final List<double> _calibration = [];
@@ -27,7 +27,7 @@ class ReadingTracker extends ChangeNotifier {
     try {
       final cams = await availableCameras();
       final front = cams.where((c) => c.lensDirection == CameraLensDirection.front);
-      if (front.isEmpty) { status = 'No front camera'; notifyListeners(); return; }
+      if (front.isEmpty) { status = 'No front camera'; _notify(); return; }
       final desc = front.first;
       calibrated = false;
       _calibration.clear();
@@ -38,11 +38,11 @@ class ReadingTracker extends ChangeNotifier {
       await camera!.startImageStream(_onFrame);
       running = true;
       status = 'Look at your usual reading position, then calibrate';
-      notifyListeners();
+      _notify();
     } catch (e) {
       status = 'Camera unavailable: permission or device error';
       await stop();
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -50,7 +50,7 @@ class ReadingTracker extends ChangeNotifier {
     _calibration.clear();
     calibrated = false;
     status = 'Hold your normal reading posture for 2 seconds';
-    notifyListeners();
+    _notify();
     // Calibration samples are collected from subsequent frames.
   }
 
@@ -68,7 +68,7 @@ class ReadingTracker extends ChangeNotifier {
         metadata: InputImageMetadata(size: Size(image.width.toDouble(), image.height.toDouble()),
           rotation: rotation, format: format, bytesPerRow: image.planes.first.bytesPerRow));
       final faces = await _detector.processImage(input);
-      if (faces.isEmpty) { status = 'Face not visible — tracking paused'; notifyListeners(); return; }
+      if (faces.isEmpty) { status = 'Face not visible — tracking paused'; _notify(); return; }
       final face = faces.reduce((a,b) => a.boundingBox.width > b.boundingBox.width ? a : b);
       final pitch = face.headEulerAngleX;
       final left = face.landmarks[FaceLandmarkType.leftEye];
@@ -77,7 +77,7 @@ class ReadingTracker extends ChangeNotifier {
       if (pitch == null || !eyeVisible || face.leftEyeOpenProbability != null &&
           face.leftEyeOpenProbability! < 0.18) {
         status = 'Eyes/head not clear — hold still';
-        notifyListeners(); return;
+        _notify(); return;
       }
       if (!calibrated) {
         _calibration.add(pitch);
@@ -87,7 +87,7 @@ class ReadingTracker extends ChangeNotifier {
           calibrated = true;
           status = 'Tracking on · experimental';
         }
-        notifyListeners();
+        _notify();
         return;
       }
       // Head pitch is a proxy for line movement, not direct eye gaze.
@@ -99,10 +99,10 @@ class ReadingTracker extends ChangeNotifier {
         _filtered = _filtered.clamp(0.12, 0.88).toDouble();
       }
       status = 'Tracking on · head/eye estimate';
-      notifyListeners();
+      _notify();
     } catch (_) {
       status = 'Tracking frame skipped';
-      notifyListeners();
+      _notify();
     } finally { busy = false; }
   }
 
@@ -112,7 +112,7 @@ class ReadingTracker extends ChangeNotifier {
     await camera?.dispose();
     camera = null;
     status = 'Camera off';
-    notifyListeners();
+    _notify();
   }
 
   @override
