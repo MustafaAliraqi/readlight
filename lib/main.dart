@@ -36,15 +36,29 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   Future<void> _openPdf() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['pdf'],
-      withData: false,
-    );
-    if (!mounted || result == null || result.files.single.path == null) return;
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ReaderPage(path: result.files.single.path!),
-    ));
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+        withData: false,
+      );
+      if (!mounted || result == null || result.files.isEmpty) return;
+      final path = result.files.single.path;
+      if (path == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This PDF could not be opened from its current location. Try saving it to Files first.')),
+        );
+        return;
+      }
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ReaderPage(path: path),
+      ));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open that PDF. The file may be damaged or inaccessible.')),
+      );
+    }
   }
 
   @override
@@ -159,7 +173,12 @@ class _ReaderPageState extends State<ReaderPage> {
     }
     setState(() => _cameraEnabled = true);
     await _tracker.start();
-    if (!_tracker.running && mounted) setState(() => _cameraEnabled = false);
+    if (!_tracker.running && mounted) {
+      setState(() => _cameraEnabled = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_tracker.status)),
+      );
+    }
   }
 
   @override
@@ -214,7 +233,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   CameraPreview(_tracker.camera!),
                   Align(alignment: Alignment.bottomCenter, child: Container(
                     padding: const EdgeInsets.all(5), color: Colors.black.withValues(alpha: 0.55),
-                    child: Text(_tracker.calibrated ? 'GAZE ESTIMATE' : 'CALIBRATING',
+                    child: Text(_tracker.calibrated ? 'HEAD TRACKING' : 'CALIBRATING',
                       style: const TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 0.5)),
                   )),
                 ]),
