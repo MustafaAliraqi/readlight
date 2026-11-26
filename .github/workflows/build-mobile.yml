@@ -50,6 +50,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+      - name: Set iOS deployment target for ML Kit
+        run: |
+          sed -i '' "s/platform :ios, '12.0'/platform :ios, '15.5'/" ios/Podfile || true
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 12.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g' ios/Runner.xcodeproj/project.pbxproj
       - run: |
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Readlight uses the front camera locally to estimate your reading position.'" ios/Runner/Info.plist || true
       - run: flutter pub get
