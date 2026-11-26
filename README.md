@@ -11,6 +11,10 @@ Readlight dims the page around a movable reading band. Optional camera assistanc
 - On-device ML Kit face detection estimates reading-line movement; smoothing and a dead zone reduce jitter.
 - Camera permission is opt-in. Frames are processed locally, not uploaded or stored.
 
+## Sensor capability detection
+
+Readlight now checks for iOS ARKit face-tracking / TrueDepth support and Android front-facing Camera2 depth output. The result is shown in the reader when camera tracking is enabled. This is hardware capability detection only: live ARKit eye transforms and Android depth-frame capture are not connected yet. Devices without front depth continue to use the RGB + ML Kit fallback. See [sensor architecture](docs/SENSOR_ARCHITECTURE.md).
+
 ## Honest tracking limitation
 This version is a **head/eye-region proxy**, not precise pupil tracking. ML Kit Face Detection reports eye landmarks and head pose, but not iris gaze vectors. It can follow some head-assisted reading movement; it cannot consistently identify the exact word or paragraph, especially when only the eyes move. A future MediaPipe Face Landmarker/iris implementation and per-device calibration may improve this, but phone-camera gaze remains approximate.
 
