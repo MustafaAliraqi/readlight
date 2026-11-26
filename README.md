@@ -1,36 +1,63 @@
 # Readlight
 
-**Adaptive-focus PDF reader for iOS 16+ and Android**
+**Adaptive-focus PDF reader for Android and iOS**
 
-Readlight dims the page around a movable reading band. Optional camera assistance estimates vertical reading movement from facial landmarks and head pitch.
+Readlight keeps a movable reading band bright while dimming the rest of the PDF page. You can position the band manually or enable experimental camera assistance.
 
-## Current prototype
-- Open local PDF files and read in-app.
-- Drag the focus band; adjust its height and surrounding dim level.
-- Toggle the front camera, view a small live preview, and calibrate your normal posture.
-- On-device ML Kit face detection estimates reading-line movement; smoothing and a dead zone reduce jitter.
-- Camera permission is opt-in. Frames are processed locally, not uploaded or stored.
+## What works
 
-## Sensor capability detection
+- Open local PDF files from the device's file picker.
+- Read with pinch zoom and page navigation.
+- Drag the focus band to follow the current line or paragraph.
+- Adjust focus-band height and surrounding dim level.
+- Optional front-camera assistance with on-device ML Kit face detection.
+- Calibrate the camera estimate to your normal reading posture.
+- Detect whether the device advertises supported face/depth hardware.
+- Camera frames are processed locally; Readlight does not upload or store them.
 
-Readlight now checks for iOS ARKit face-tracking / TrueDepth support and Android front-facing Camera2 depth output. The result is shown in the reader when camera tracking is enabled. This is hardware capability detection only: live ARKit eye transforms and Android depth-frame capture are not connected yet. Devices without front depth continue to use the RGB + ML Kit fallback. See [sensor architecture](docs/SENSOR_ARCHITECTURE.md).
+## Camera tracking: read this before enabling
 
-## Honest tracking limitation
-This version is a **head/eye-region proxy**, not precise pupil tracking. ML Kit Face Detection reports eye landmarks and head pose, but not iris gaze vectors. It can follow some head-assisted reading movement; it cannot consistently identify the exact word or paragraph, especially when only the eyes move. A future MediaPipe Face Landmarker/iris implementation and per-device calibration may improve this, but phone-camera gaze remains approximate.
+The broad-compatibility mode estimates vertical reading movement from **head pitch and eye-region landmarks**. It is not true pupil tracking and does not know the exact word being read. Eye-only movement, head movement, lighting, camera angle, and posture can affect the estimate. The camera preview label deliberately says **HEAD TRACKING**, not gaze tracking.
 
-## Build and install packages
-GitHub Actions workflow `.github/workflows/build-mobile.yml` builds:
-- Android release APK (directly installable after download; Android may ask to allow installation from the source).
-- iOS unsigned IPA archive. **An unsigned IPA cannot be installed normally**; it must be signed with an Apple Development/Distribution certificate and a provisioning profile, or re-signed by a compatible sideloading tool.
+Hardware capability detection is separate from sensor streaming:
 
-Open the repository's **Actions → Build Readlight mobile packages → Run workflow** to start a build manually. Download each package from the completed run's **Artifacts** section. Pushes affecting app/workflow files also trigger the build.
+- **iOS:** Readlight checks whether ARKit face tracking is supported on the device. The app does not yet start an ARKit session or consume its 3D eye transforms.
+- **Android:** Readlight checks whether a front-facing Camera2 camera advertises depth output. It does not yet capture depth frames. A rear ToF sensor is not treated as front-face depth.
+- **Fallback:** RGB camera + ML Kit face/head estimation is used where available.
 
-## Local development
+A positive hardware result must not be interpreted as active 3D eye tracking. Exact screen-gaze estimation would also require per-device calibration and physical-device validation. See [sensor architecture](docs/SENSOR_ARCHITECTURE.md).
+
+## Install
+
+### Android
+1. Download `app-release.apk` from the [latest Readlight release](https://github.com/MustafaAliraqi/readlight/releases/latest).
+2. Open the APK on the phone and approve installation from that source if Android asks.
+3. Grant camera permission only if you choose to enable camera assistance.
+
+### iOS
+The release contains `Readlight-unsigned.ipa`. It is an **unsigned build**, not an App Store-ready or directly installable IPA. It must be signed with your Apple developer certificate and provisioning profile, or re-signed with a compatible sideloading workflow.
+
+## Build from source
+
+Requirements: Flutter 3.41.3, Android SDK/JDK 17 for Android builds, and macOS with Xcode for iOS builds.
+
 ```sh
 flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
 flutter pub get
+flutter analyze
+flutter test
 flutter run
 ```
 
-## Not yet implemented
-PDF text extraction and paragraph snapping, OCR for scanned documents, true iris/pupil gaze tracking, signed iOS distribution, and real-device QA. The current code has not been validated on physical iOS/Android devices.
+GitHub Actions builds the Android release APK and unsigned iOS IPA on pull requests and on changes to the app. Successful pushes to `main` publish a GitHub Release automatically.
+
+## Privacy and permissions
+
+- PDF files are opened locally through the operating system file picker.
+- Camera use is optional and starts only after the user taps the camera control.
+- Camera frames are processed on-device by ML Kit.
+- No account, analytics SDK, cloud upload, or network service is required by the reader.
+
+## Release validation
+
+Automated analysis, tests, and Android/iOS compilation run in GitHub Actions. These checks do not replace physical-device testing. Camera tracking has not been validated against reference gaze targets on a range of phones, and the iOS IPA remains unsigned.
