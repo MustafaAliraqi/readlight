@@ -67,7 +67,7 @@ jobs:
           PY
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --release --build-name=0.3.0 --build-number=3
+      - run: flutter build apk --release --build-name=0.3.1 --build-number=4
       - uses: actions/upload-artifact@v4
         with:
           name: readlight-android-apk
@@ -96,7 +96,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build ios --release --no-codesign --build-name=0.3.0 --build-number=3
+      - run: flutter build ios --release --no-codesign --build-name=0.3.1 --build-number=4
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
@@ -125,8 +125,8 @@ jobs:
       - name: Publish Readlight release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: Readlight v0.3.0 — Adaptive Focus Reader
+          tag_name: v0.3.1
+          name: Readlight v0.3.1 — Adaptive Focus Reader
           draft: false
           prerelease: false
           overwrite_files: true
@@ -134,7 +134,7 @@ jobs:
             release-assets/app-release.apk
             release-assets/Readlight-unsigned.ipa
           body: |
-            Readlight 0.3.0.
+            Readlight 0.3.1.
 
             - Android: release APK for direct installation.
             - iOS: unsigned IPA; signing and a provisioning profile are required before installation.
