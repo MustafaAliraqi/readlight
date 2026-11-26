@@ -69,12 +69,14 @@ class _HomePageState extends State<HomePage>{
     TextButton(onPressed:()=>Navigator.pop(ctx,200),child:const Column(crossAxisAlignment:CrossAxisAlignment.end,children:[Text('HARD TASK'),Text('1 line / 200 sec')])),
     FilledButton(onPressed:()=>Navigator.pop(ctx,5),child:const Column(crossAxisAlignment:CrossAxisAlignment.end,children:[Text('EASY TASK'),Text('1 line / 5 sec')])),
    ]));
-  if(!mounted||pace==null)return;await _remember(path);
+  if(!mounted||pace==null)return;
+  await _remember(path);
+  if(!mounted)return;
   Navigator.of(context).push(MaterialPageRoute(builder:(_)=>ReaderPage(path:path,secondsPerLine:pace)));
  }
  Future<void> _openPdf() async{
   try{
-   final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:const['pdf'],withData:false,copyFileToCacheDirectory:true);
+   final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:const['pdf'],withData:false);
    if(!mounted||result==null||result.files.isEmpty)return;final path=result.files.single.path;
    if(path==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Save this PDF to Files and try again.')));return;}
    await _openPath(await _copyIntoApp(path));
@@ -122,8 +124,12 @@ class _ReaderPageState extends State<ReaderPage> {
   void _onTrackerUpdate(){if(mounted&&_cameraEnabled&&_tracker.calibrated)setState(()=>_focusY=_tracker.focusY);}
   void _advanceReadingLine(){
     if(!mounted)return;
-    if(_focusY>=0.88){_controller.nextPage(duration:const Duration(milliseconds:280),curve:Curves.easeOut);setState(()=>_focusY=0.12);}
-    else setState(()=>_focusY=(_focusY+0.014).clamp(0.08,0.92).toDouble());
+    if(_focusY>=0.88){
+      _controller.nextPage(duration:const Duration(milliseconds:280),curve:Curves.easeOut);
+      setState(()=>_focusY=0.12);
+    } else {
+      setState(()=>_focusY=(_focusY+0.014).clamp(0.08,0.92).toDouble());
+    }
   }
   Future<void> _toggleCamera() async {
     if(_cameraEnabled){setState(()=>_cameraEnabled=false);await _tracker.stop();return;}
