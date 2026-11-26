@@ -1,16 +1,35 @@
 name: Build Readlight mobile packages
+
 on:
   workflow_dispatch:
   pull_request:
-    branches: [ main, master ]
-  push:
-    branches: [ main, master, 'feature/**' ]
+    branches: [main, master]
     paths:
       - 'lib/**'
+      - 'test/**'
+      - 'android/**'
+      - 'ios/**'
+      - 'docs/**'
       - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'README.md'
       - '.github/workflows/build-mobile.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'android/**'
+      - 'ios/**'
+      - 'docs/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'README.md'
+      - '.github/workflows/build-mobile.yml'
+
 permissions:
   contents: write
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -21,8 +40,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: '3.41.3', cache: true }
-      - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+        with:
+          flutter-version: '3.41.3'
+          cache: true
+      - name: Generate platform scaffolding
+        run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+      - name: Verify native sensor bridge survived generation
+        run: grep -q 'com.mustafa.readlight/sensors' android/app/src/main/kotlin/com/mustafa/readlight/readlight/MainActivity.kt
       - run: flutter pub get
       - name: Patch missing CameraX compile dependency
         run: |
@@ -34,39 +58,45 @@ jobs:
           if not matches:
               raise SystemExit('camera_android_camerax Gradle file not found')
           gradle = matches[0]
-          text = gradle.read_text()
-          if 'androidx.concurrent:concurrent-futures' not in text:
-              text += '\n\ndependencies { implementation "androidx.concurrent:concurrent-futures:1.2.0" }\n'
-              gradle.write_text(text)
+          content = gradle.read_text()
+          dependency = 'androidx.concurrent:concurrent-futures'
+          if dependency not in content:
+              content += '\n\ndependencies { implementation "androidx.concurrent:concurrent-futures:1.2.0" }\n'
+              gradle.write_text(content)
           print('Patched', gradle)
           PY
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-name=0.3.0 --build-number=3
       - uses: actions/upload-artifact@v4
         with:
           name: readlight-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 14
-  ios-unsigned:
+          retention-days: 30
+
+  ios:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
-      - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
-      - name: Set iOS deployment target for ML Kit
+        with:
+          flutter-version: '3.41.3'
+          cache: true
+      - name: Generate platform scaffolding
+        run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+      - name: Verify native sensor bridge survived generation
+        run: grep -q 'com.mustafa.readlight/sensors' ios/Runner/AppDelegate.swift
+      - name: Configure iOS permissions and deployment target
         run: |
           sed -i '' "s/^# platform :ios, .*/platform :ios, '15.5'/" ios/Podfile
           grep -q '^platform :ios' ios/Podfile || echo "platform :ios, '15.5'" >> ios/Podfile
           sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g' ios/Runner.xcodeproj/project.pbxproj
-      - run: |
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Readlight uses the front camera locally to estimate your reading position.'" ios/Runner/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Readlight uses the front camera locally to estimate reading position. Camera use is optional.'" ios/Runner/Info.plist || true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --build-name=0.3.0 --build-number=3
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
@@ -77,11 +107,11 @@ jobs:
           name: readlight-ios-unsigned-ipa
           path: Readlight-unsigned.ipa
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
   publish-release:
-    if: github.ref == 'refs/heads/main'
-    needs: [android, ios-unsigned]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -92,21 +122,23 @@ jobs:
         with:
           name: readlight-ios-unsigned-ipa
           path: release-assets
-      - name: Publish GitHub Release
+      - name: Publish Readlight release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0
-          name: Readlight v0.2.0 — Camera Focus Preview
-          prerelease: true
+          tag_name: v0.3.0
+          name: Readlight v0.3.0 — Adaptive Focus Reader
           draft: false
+          prerelease: false
           overwrite_files: true
           files: |
             release-assets/app-release.apk
             release-assets/Readlight-unsigned.ipa
           body: |
-            Initial preview build.
+            Readlight 0.3.0.
 
-            - Android APK: release build, intended for sideloading.
-            - iOS IPA: **unsigned** archive; requires signing/re-signing to install.
-            - Camera tracking is experimental head-pose/eye-region estimation, not exact iris gaze.
-            - Automated Flutter analysis/tests and CI compilation are required to pass before publishing.
+            - Android: release APK for direct installation.
+            - iOS: unsigned IPA; signing and a provisioning profile are required before installation.
+            - PDF reading, adjustable focus band, dimming controls, and optional camera-assisted head-pose estimation.
+            - iOS ARKit/TrueDepth and Android front-depth checks report hardware capability only; live 3D eye/depth streams are not connected.
+            - Camera assistance is experimental and is not precise pupil or screen-gaze tracking.
+            - Automated analysis, tests, and platform compilation passed in CI. Physical-device camera validation remains outstanding.
