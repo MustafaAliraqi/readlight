@@ -1,0 +1,119 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+
+/// Local, experimental head/eye-region proxy for vertical reading position.
+/// ML Kit Face Detection does not expose pupil/iris gaze coordinates.
+class ReadingTracker extends ChangeNotifier {
+  CameraController? camera;
+  final FaceDetector _detector = FaceDetector(options: FaceDetectorOptions(
+    performanceMode: FaceDetectorMode.fast,
+    enableLandmarks: true,
+    enableContours: true,
+    enableClassification: true,
+    enableTracking: true,
+  ));
+  bool running = false, busy = false, calibrated = false;
+  String status = 'Camera off';
+  double _neutralPitch = 0, _filtered = 0.46;
+  final List<double> _calibration = [];
+  double get focusY => _filtered;
+
+  Future<void> start() async {
+    try {
+      final cams = await availableCameras();
+      final front = cams.where((c) => c.lensDirection == CameraLensDirection.front);
+      if (front.isEmpty) { status = 'No front camera'; notifyListeners(); return; }
+      final desc = front.first;
+      camera = CameraController(desc, ResolutionPreset.low, enableAudio: false,
+          imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
+              ? ImageFormatGroup.bgra8888 : ImageFormatGroup.nv21);
+      await camera!.initialize();
+      await camera!.startImageStream(_onFrame);
+      running = true;
+      status = 'Look at your usual reading position, then calibrate';
+      notifyListeners();
+    } catch (e) {
+      status = 'Camera unavailable: permission or device error';
+      await stop();
+      notifyListeners();
+    }
+  }
+
+  void calibrate() {
+    _calibration.clear();
+    calibrated = false;
+    status = 'Hold your normal reading posture for 2 seconds';
+    notifyListeners();
+    // Calibration samples are collected from subsequent frames.
+  }
+
+  Future<void> _onFrame(CameraImage image) async {
+    if (busy || !running || camera == null) return;
+    busy = true;
+    try {
+      final format = InputImageFormatValue.fromRawValue(image.format.raw);
+      if (format == null) return;
+      final bytes = WriteBuffer();
+      for (final plane in image.planes) { bytes.putUint8List(plane.bytes); }
+      final rotation = InputImageRotationValue.fromRawValue(
+        camera!.description.sensorOrientation) ?? InputImageRotation.rotation0deg;
+      final input = InputImage.fromBytes(bytes: bytes.done().buffer.asUint8List(),
+        metadata: InputImageMetadata(size: Size(image.width.toDouble(), image.height.toDouble()),
+          rotation: rotation, format: format, bytesPerRow: image.planes.first.bytesPerRow));
+      final faces = await _detector.processImage(input);
+      if (faces.isEmpty) { status = 'Face not visible — tracking paused'; notifyListeners(); return; }
+      final face = faces.reduce((a,b) => a.boundingBox.width > b.boundingBox.width ? a : b);
+      final pitch = face.headEulerAngleX;
+      final left = face.landmarks[FaceLandmarkType.leftEye];
+      final right = face.landmarks[FaceLandmarkType.rightEye];
+      final eyeVisible = left != null && right != null;
+      if (pitch == null || !eyeVisible || face.leftEyeOpenProbability != null &&
+          face.leftEyeOpenProbability! < 0.18) {
+        status = 'Eyes/head not clear — hold still';
+        notifyListeners(); return;
+      }
+      if (!calibrated) {
+        _calibration.add(pitch);
+        if (_calibration.length >= 24) {
+          _calibration.sort();
+          _neutralPitch = _calibration[_calibration.length ~/ 2];
+          calibrated = true;
+          status = 'Tracking on · experimental';
+        }
+        notifyListeners();
+        return;
+      }
+      // Head pitch is a proxy for line movement, not direct eye gaze.
+      final delta = (pitch - _neutralPitch).clamp(-18.0, 18.0);
+      final target = (0.46 + delta * 0.014).clamp(0.16, 0.84);
+      // Dead zone + exponential smoothing limits jitter and sudden jumps.
+      if ((target - _filtered).abs() > 0.018) {
+        _filtered += (target - _filtered) * 0.13;
+        _filtered = _filtered.clamp(0.12, 0.88);
+      }
+      status = 'Tracking on · head/eye estimate';
+      notifyListeners();
+    } catch (_) {
+      status = 'Tracking frame skipped';
+    } finally { busy = false; }
+  }
+
+  Future<void> stop() async {
+    running = false;
+    try { if (camera?.value.isStreamingImages == true) await camera?.stopImageStream(); } catch (_) {}
+    await camera?.dispose();
+    camera = null;
+    status = 'Camera off';
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    unawaited(stop());
+    _detector.close();
+    super.dispose();
+  }
+}
