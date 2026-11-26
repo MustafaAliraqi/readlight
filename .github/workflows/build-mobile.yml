@@ -1,0 +1,49 @@
+name: Build Readlight mobile packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/build-mobile.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readlight-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+  ios-unsigned:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+      - run: |
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Readlight uses the front camera locally to estimate your reading position.'" ios/Runner/Info.plist || true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr Readlight-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readlight-ios-unsigned-ipa
+          path: Readlight-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
