@@ -89,7 +89,7 @@ class _HomePageState extends State<HomePage>{
   body:SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,20,24,20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    Row(children:[Container(width:38,height:38,decoration:BoxDecoration(color:const Color(0xFF17212B),borderRadius:BorderRadius.circular(12)),child:const Icon(Icons.light_mode_rounded,color:Color(0xFFD5E9E1))),const SizedBox(width:12),const Text('READLIGHT',style:TextStyle(letterSpacing:2.1,fontWeight:FontWeight.w800,fontSize:13))]),
    const SizedBox(height:24),const Text('Recently opened',style:TextStyle(fontSize:27,fontWeight:FontWeight.w700,color:Color(0xFF17212B))),
-   const SizedBox(height:8),const Text('Your PDFs stay on this device.',style:TextStyle(color:Color(0xFF65717A))),const SizedBox(height:16),
+   const SizedBox(height:8),const Text('Your files stay on your device',style:TextStyle(color:Color(0xFF65717A))),const SizedBox(height:16),
    Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_recent.isEmpty?const Center(child:Text('No recent PDFs. Open a file to begin.')):
     ListView.separated(itemCount:_recent.length,separatorBuilder:(_,__)=>const SizedBox(height:8),itemBuilder:(context,i){
      final path=_recent[i];final name=path.split(Platform.pathSeparator).last.replaceFirst(RegExp(r'^\d+_'),'');
