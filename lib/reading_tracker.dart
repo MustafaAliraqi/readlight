@@ -15,13 +15,15 @@ class ReadingTracker extends ChangeNotifier {
     enableClassification: true,
     enableTracking: true,
   ));
-  bool running = false, busy = false, calibrated = false;
+  bool running = false, busy = false, calibrated = false, _disposed = false;
+  void _notify() { if (!_disposed) _notify(); }
   String status = 'Camera off';
   double _neutralPitch = 0, _filtered = 0.46;
   final List<double> _calibration = [];
   double get focusY => _filtered;
 
   Future<void> start() async {
+    if (_disposed) return;
     try {
       final cams = await availableCameras();
       final front = cams.where((c) => c.lensDirection == CameraLensDirection.front);
@@ -115,6 +117,7 @@ class ReadingTracker extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     unawaited(stop());
     _detector.close();
     super.dispose();
