@@ -48,11 +48,13 @@ class SensorCapabilities {
   }
 
   String get summary {
-    if (trueDepthFaceTracking) return 'Apple TrueDepth face tracking available';
-    if (frontDepthOutput) {
-      return 'Front-camera depth output available (${depthFormats.join(', ')})';
+    if (trueDepthFaceTracking) {
+      return 'ARKit / TrueDepth hardware detected · live eye tracking not active';
     }
-    return 'RGB camera tracking available; no front depth sensor exposed';
+    if (frontDepthOutput) {
+      return 'Front depth hardware detected (${depthFormats.join(', ')}) · depth stream not active';
+    }
+    return 'RGB + ML Kit fallback · no front depth stream exposed';
   }
 
   Map<String, Object?> toJson() => {
