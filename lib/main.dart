@@ -141,8 +141,26 @@ class _ReaderPageState extends State<ReaderPage> {
     _tracker.addListener(_onTrackerUpdate);
   }
 
+  void _onTrackerUpdate() {
+    if (!mounted || !_cameraEnabled || !_tracker.calibrated) return;
+    setState(() => _focusY = _tracker.focusY);
+  }
+
+  Future<void> _toggleCamera() async {
+    if (_cameraEnabled) {
+      setState(() => _cameraEnabled = false);
+      await _tracker.stop();
+      return;
+    }
+    setState(() => _cameraEnabled = true);
+    await _tracker.start();
+    if (!_tracker.running && mounted) setState(() => _cameraEnabled = false);
+  }
+
   @override
   void dispose() {
+    _tracker.removeListener(_onTrackerUpdate);
+    _tracker.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -160,8 +178,12 @@ class _ReaderPageState extends State<ReaderPage> {
         foregroundColor: Colors.white,
         title: Text(widget.path.split(Platform.pathSeparator).last,
           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
-        actions: [IconButton(onPressed: () => setState(() => _focusY = 0.46),
-          icon: const Icon(Icons.center_focus_strong_outlined), tooltip: 'Center focus')],
+        actions: [
+          IconButton(onPressed: _toggleCamera,
+            icon: Icon(_cameraEnabled ? Icons.videocam : Icons.videocam_off),
+            tooltip: 'Camera reading tracking'),
+          IconButton(onPressed: () => setState(() => _focusY = 0.46),
+            icon: const Icon(Icons.center_focus_strong_outlined), tooltip: 'Center focus')],
       ),
       body: Column(children: [
         Expanded(child: LayoutBuilder(builder: (context, constraints) {
@@ -191,6 +213,15 @@ class _ReaderPageState extends State<ReaderPage> {
           color: const Color(0xFF20252A),
           padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (_cameraEnabled) Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                const Icon(Icons.face_retouching_natural, size: 16, color: Color(0xFFB8D8D0)),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_tracker.status, style: const TextStyle(color: Colors.white70, fontSize: 11))),
+                if (_tracker.running) TextButton(onPressed: _tracker.calibrate, child: const Text('Calibrate')),
+              ]),
+            ),
             Row(children: [
               const Text('SURROUNDING DIM', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.2)),
               const Spacer(),
