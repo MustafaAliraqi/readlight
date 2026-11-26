@@ -44,7 +44,7 @@ class _HomePageState extends State<HomePage>{
  Future<void> _loadRecent() async{
   final prefs=await SharedPreferences.getInstance();final paths=prefs.getStringList(_key)??[];
   final valid=paths.where((p)=>File(p).existsSync()).toList();
-  if(!mounted)return;setState(()=>{_recent=valid,_loading=false});
+  if(!mounted)return;setState(() {_recent = valid; _loading = false;});
   if(valid.length!=paths.length)await prefs.setStringList(_key,valid);
  }
  Future<String> _copyIntoApp(String source) async{
