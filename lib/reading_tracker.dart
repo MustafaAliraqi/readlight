@@ -27,7 +27,9 @@ class ReadingTracker extends ChangeNotifier {
       final front = cams.where((c) => c.lensDirection == CameraLensDirection.front);
       if (front.isEmpty) { status = 'No front camera'; notifyListeners(); return; }
       final desc = front.first;
-      calibrated = false;\n      _calibration.clear();\n      camera = CameraController(desc, ResolutionPreset.low, enableAudio: false,
+      calibrated = false;
+      _calibration.clear();
+      camera = CameraController(desc, ResolutionPreset.low, enableAudio: false,
           imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
               ? ImageFormatGroup.bgra8888 : ImageFormatGroup.nv21);
       await camera!.initialize();
@@ -98,6 +100,7 @@ class ReadingTracker extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       status = 'Tracking frame skipped';
+      notifyListeners();
     } finally { busy = false; }
   }
 
