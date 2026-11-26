@@ -8,7 +8,7 @@ on:
       - 'pubspec.yaml'
       - '.github/workflows/build-mobile.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -67,3 +67,35 @@ jobs:
           path: Readlight-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+  publish-release:
+    if: github.ref == 'refs/heads/main'
+    needs: [android, ios-unsigned]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: readlight-android-apk
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: readlight-ios-unsigned-ipa
+          path: release-assets
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0
+          name: Readlight v0.2.0 — Camera Focus Preview
+          prerelease: true
+          draft: false
+          overwrite_files: true
+          files: |
+            release-assets/app-release.apk
+            release-assets/Readlight-unsigned.ipa
+          body: |
+            Initial preview build.
+
+            - Android APK: release build, intended for sideloading.
+            - iOS IPA: **unsigned** archive; requires signing/re-signing to install.
+            - Camera tracking is experimental head-pose/eye-region estimation, not exact iris gaze.
+            - Automated Flutter analysis/tests and CI compilation are required to pass before publishing.
