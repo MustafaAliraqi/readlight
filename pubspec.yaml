@@ -1,7 +1,7 @@
 name: readlight
 description: Adaptive-focus PDF reader for iOS and Android.
 publish_to: 'none'
-version: 0.3.1+4
+version: 0.3.2+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -14,6 +14,8 @@ dependencies:
   pdfx: ^2.8.0
   camera: ^0.11.0+2
   google_mlkit_face_detection: ^0.13.1
+  shared_preferences: ^2.5.3
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:
