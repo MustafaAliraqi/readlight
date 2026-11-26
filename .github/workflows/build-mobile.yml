@@ -18,6 +18,24 @@ jobs:
         with: { channel: stable, cache: true }
       - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
       - run: flutter pub get
+      - name: Patch missing CameraX compile dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          root = Path(os.environ['HOME']) / '.pub-cache'
+          matches = list(root.glob('hosted/pub.dev/camera_android_camerax-*/android/build.gradle'))
+          if not matches:
+              raise SystemExit('camera_android_camerax Gradle file not found')
+          gradle = matches[0]
+          text = gradle.read_text()
+          if 'androidx.concurrent:concurrent-futures' not in text:
+              text += '\\n\\ndependencies { implementation "androidx.concurrent:concurrent-futures:1.2.0" }\\n'
+              gradle.write_text(text)
+          print('Patched', gradle)
+          PY
+      - run: flutter analyze
+      - run: flutter test
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
@@ -35,6 +53,8 @@ jobs:
       - run: |
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Readlight uses the front camera locally to estimate your reading position.'" ios/Runner/Info.plist || true
       - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
       - run: flutter build ios --release --no-codesign
       - name: Package unsigned IPA
         run: |
