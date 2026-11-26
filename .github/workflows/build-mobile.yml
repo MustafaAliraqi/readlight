@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { flutter-version: '3.41.3', cache: true }
       - run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
       - run: flutter pub get
       - name: Patch missing CameraX compile dependency
