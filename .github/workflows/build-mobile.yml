@@ -1,8 +1,10 @@
 name: Build Readlight mobile packages
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [ main, master ]
+  push:
+    branches: [ main, master, 'feature/**' ]
     paths:
       - 'lib/**'
       - 'pubspec.yaml'
