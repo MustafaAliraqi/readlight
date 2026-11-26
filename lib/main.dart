@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:camera/camera.dart';
 import 'reading_tracker.dart';
+import 'sensor_capabilities.dart';
 
 void main() => runApp(const ReadlightApp());
 
@@ -133,12 +134,16 @@ class _ReaderPageState extends State<ReaderPage> {
   double _focusHeight = 0.19;
   final ReadingTracker _tracker = ReadingTracker();
   bool _cameraEnabled = false;
+  SensorCapabilities? _sensorCapabilities;
 
   @override
   void initState() {
     super.initState();
     _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path));
     _tracker.addListener(_onTrackerUpdate);
+    SensorCapabilities.detect().then((value) {
+      if (mounted) setState(() => _sensorCapabilities = value);
+    });
   }
 
   void _onTrackerUpdate() {
@@ -233,6 +238,11 @@ class _ReaderPageState extends State<ReaderPage> {
                 Expanded(child: Text(_tracker.status, style: const TextStyle(color: Colors.white70, fontSize: 11))),
                 if (_tracker.running) TextButton(onPressed: _tracker.calibrate, child: const Text('Calibrate')),
               ]),
+            ),
+            if (_sensorCapabilities != null) Padding(
+              padding: const EdgeInsets.only(left: 24, bottom: 8),
+              child: Text(_sensorCapabilities!.summary,
+                style: const TextStyle(color: Colors.white54, fontSize: 10)),
             ),
             Row(children: [
               const Text('SURROUNDING DIM', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.2)),
