@@ -30,7 +30,7 @@ jobs:
           gradle = matches[0]
           text = gradle.read_text()
           if 'androidx.concurrent:concurrent-futures' not in text:
-              text += '\\n\\ndependencies { implementation "androidx.concurrent:concurrent-futures:1.2.0" }\\n'
+              text += '\n\ndependencies { implementation "androidx.concurrent:concurrent-futures:1.2.0" }\n'
               gradle.write_text(text)
           print('Patched', gradle)
           PY
