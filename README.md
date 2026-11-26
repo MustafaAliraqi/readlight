@@ -9,7 +9,8 @@ Readlight keeps a movable reading band bright while dimming the rest of the PDF 
 - Open local PDF files from the device's file picker.
 - Read with pinch zoom and page navigation.
 - Drag the focus band to follow the current line or paragraph.
-- Adjust focus-band height and surrounding dim level.
+- Adjust focus-band vertical position, height, and surrounding dim level with sliders.
+- Enter immersive fullscreen in fit/current orientation or rotate to landscape; focus controls remain accessible.
 - Optional front-camera assistance with on-device ML Kit face detection.
 - Calibrate the camera estimate to your normal reading posture.
 - Detect whether the device advertises supported face/depth hardware.
