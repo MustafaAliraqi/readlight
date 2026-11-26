@@ -199,7 +199,7 @@ class _ReaderPageState extends State<ReaderPage> {
               child: GestureDetector(
                 onVerticalDragUpdate: (d) => _moveFocus(d, h),
                 child: Container(decoration: BoxDecoration(
-                  border: Border.symmetric(horizontal: BorderSide(color: const Color(0xFFB8D8D0).withOpacity(0.8), width: 1)),
+                  border: Border.symmetric(horizontal: BorderSide(color: const Color(0xFFB8D8D0).withValues(alpha: 0.8), width: 1)),
                 )),
               )),
             if (_cameraEnabled && _tracker.camera != null && _tracker.camera!.value.isInitialized)
@@ -208,7 +208,7 @@ class _ReaderPageState extends State<ReaderPage> {
                 child: Stack(fit: StackFit.expand, children: [
                   CameraPreview(_tracker.camera!),
                   Align(alignment: Alignment.bottomCenter, child: Container(
-                    padding: const EdgeInsets.all(5), color: Colors.black.withOpacity(0.55),
+                    padding: const EdgeInsets.all(5), color: Colors.black.withValues(alpha: 0.55),
                     child: Text(_tracker.calibrated ? 'GAZE ESTIMATE' : 'CALIBRATING',
                       style: const TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 0.5)),
                   )),
@@ -216,7 +216,7 @@ class _ReaderPageState extends State<ReaderPage> {
               )),
             Positioned(left: 14, top: 14, child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(color: Colors.black.withOpacity(0.48), borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.48), borderRadius: BorderRadius.circular(20)),
               child: const Text('DRAG THE LIGHT BAND', style: TextStyle(color: Colors.white, fontSize: 9, letterSpacing: 1.2)),
             )),
           ]);
@@ -263,7 +263,7 @@ class FocusShadePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final shade = Paint()..color = Colors.black.withOpacity(opacity);
+    final shade = Paint()..color = Colors.black.withValues(alpha: opacity);
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, top), shade);
     canvas.drawRect(Rect.fromLTWH(0, top + bandHeight, size.width, size.height - top - bandHeight), shade);
   }
