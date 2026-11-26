@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:camera/camera.dart';
 import 'reading_tracker.dart';
@@ -140,148 +141,102 @@ class ReaderPage extends StatefulWidget {
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
-
 class _ReaderPageState extends State<ReaderPage> {
   late final PdfControllerPinch _controller;
-  double _dim = 0.58;
-  double _focusY = 0.46;
-  double _focusHeight = 0.19;
-  final ReadingTracker _tracker = ReadingTracker();
-  bool _cameraEnabled = false;
+  double _dim=0.58, _focusY=0.46, _focusHeight=0.19;
+  final ReadingTracker _tracker=ReadingTracker();
+  bool _cameraEnabled=false, _fullscreen=false;
   SensorCapabilities? _sensorCapabilities;
-
   @override
   void initState() {
     super.initState();
-    _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path));
+    _controller=PdfControllerPinch(document: PdfDocument.openFile(widget.path));
     _tracker.addListener(_onTrackerUpdate);
-    SensorCapabilities.detect().then((value) {
-      if (mounted) setState(() => _sensorCapabilities = value);
-    });
+    SensorCapabilities.detect().then((v){if(mounted)setState(()=>_sensorCapabilities=v);});
   }
-
-  void _onTrackerUpdate() {
-    if (!mounted || !_cameraEnabled || !_tracker.calibrated) return;
-    setState(() => _focusY = _tracker.focusY);
-  }
-
+  void _onTrackerUpdate(){if(mounted&&_cameraEnabled&&_tracker.calibrated)setState(()=>_focusY=_tracker.focusY);}
   Future<void> _toggleCamera() async {
-    if (_cameraEnabled) {
-      setState(() => _cameraEnabled = false);
-      await _tracker.stop();
-      return;
-    }
-    setState(() => _cameraEnabled = true);
-    await _tracker.start();
-    if (!_tracker.running && mounted) {
-      setState(() => _cameraEnabled = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_tracker.status)),
-      );
-    }
+    if(_cameraEnabled){setState(()=>_cameraEnabled=false);await _tracker.stop();return;}
+    setState(()=>_cameraEnabled=true);await _tracker.start();
+    if(!_tracker.running&&mounted){setState(()=>_cameraEnabled=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_tracker.status)));}
   }
-
+  Future<void> _fullscreen(bool landscape) async {
+    setState(()=>_fullscreen=true);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    await SystemChrome.setPreferredOrientations(landscape?[DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]:[DeviceOrientation.portraitUp]);
+  }
+  Future<void> _exitFullscreen() async {
+    setState(()=>_fullscreen=false);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp,DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]);
+  }
+  void _fullscreenOptions()=>showModalBottomSheet<void>(context:context,backgroundColor:const Color(0xFF20252A),
+    builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Padding(padding:EdgeInsets.all(16),child:Text('FULL SCREEN MODE',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
+      ListTile(leading:const Icon(Icons.fit_screen,color:Color(0xFFB8D8D0)),title:const Text('Fullscreen · fit',style:TextStyle(color:Colors.white)),
+        subtitle:const Text('Keep current orientation',style:TextStyle(color:Colors.white60)),onTap(){Navigator.pop(ctx);_fullscreen(false);}),
+      ListTile(leading:const Icon(Icons.screen_rotation,color:Color(0xFFB8D8D0)),title:const Text('Fullscreen · landscape',style:TextStyle(color:Colors.white)),
+        subtitle:const Text('Rotate to landscape',style:TextStyle(color:Colors.white60)),onTap(){Navigator.pop(ctx);_fullscreen(true);}),
+    ])));
+  void _showFocusControls()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF20252A),
+    builder:(ctx)=>SafeArea(child:StatefulBuilder(builder:(context,refresh){
+      void update(VoidCallback fn){setState(fn);refresh(fn);}
+      return Padding(padding:const EdgeInsets.all(20),child:SingleChildScrollView(child:_controls(update)));
+    })));
+  Widget _controls(void Function(VoidCallback) update)=>Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    if(_cameraEnabled)Row(children:[const Icon(Icons.face_retouching_natural,size:16,color:Color(0xFFB8D8D0)),const SizedBox(width:8),
+      Expanded(child:Text(_tracker.status,style:const TextStyle(color:Colors.white70,fontSize:11))),
+      if(_tracker.running)TextButton(onPressed:_tracker.calibrate,child:const Text('Calibrate'))]),
+    if(_sensorCapabilities!=null)Padding(padding:const EdgeInsets.only(left:24,bottom:8),child:Text(_sensorCapabilities!.summary,style:const TextStyle(color:Colors.white54,fontSize:10))),
+    _slider('SURROUNDING DIM',_dim,'${(_dim*100).round()}%',0.15,0.82,(v)=>update(()=>_dim=v)),
+    _slider('FOCUS POSITION',_focusY,'${(_focusY*100).round()}%',0.08,0.92,(v)=>update(()=>_focusY=v)),
+    _slider('FOCUS HEIGHT',_focusHeight,'${(_focusHeight*100).round()}%',0.10,0.34,(v)=>update(()=>_focusHeight=v)),
+    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>update(()=>{_focusY=0.46;_focusHeight=0.19;}),icon:const Icon(Icons.center_focus_strong_outlined),label:const Text('Reset focus band'))),
+  ]);
+  Widget _slider(String title,double value,String text,double min,double max,ValueChanged<double> change)=>Column(children:[
+    Row(children:[Text(title,style:const TextStyle(color:Colors.white70,fontSize:10,letterSpacing:1.1)),const Spacer(),Text(text,style:const TextStyle(color:Color(0xFFB8D8D0),fontSize:12))]),
+    Slider(value:value,onChanged:change,min:min,max:max,activeColor:const Color(0xFFB8D8D0),inactiveColor:Colors.white24)]);
+  void _drag(DragUpdateDetails d,double h)=>setState(()=>_focusY=(_focusY+d.delta.dy/h).clamp(0.08,0.92).toDouble());
+  Widget _page()=>LayoutBuilder(builder:(context,c){
+    final h=c.maxHeight,bh=h*_focusHeight,top=(h*_focusY-bh/2).clamp(0.0,h-bh).toDouble();
+    return Stack(clipBehavior:Clip.hardEdge,children:[
+      Positioned.fill(child:PdfViewPinch(controller:_controller)),
+      Positioned.fill(child:IgnorePointer(child:CustomPaint(painter:FocusShadePainter(top:top,bandHeight:bh,opacity:_dim)))),
+      Positioned(left:0,right:0,top:top,height:bh,child:GestureDetector(behavior:HitTestBehavior.translucent,onVerticalDragUpdate:(d)=>_drag(d,h),
+        child:Container(decoration:BoxDecoration(border:Border.symmetric(horizontal:BorderSide(color:const Color(0xFFB8D8D0).withValues(alpha:0.8),width:1)))))),
+      if(_cameraEnabled&&_tracker.camera!=null&&_tracker.camera!.value.isInitialized)
+        Positioned(right:12,top:12,width:104,height:138,child:ClipRRect(borderRadius:BorderRadius.circular(14),child:CameraPreview(_tracker.camera!))),
+      if(!_fullscreen)Positioned(left:14,top:14,child:Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:Colors.black.withValues(alpha:0.5),borderRadius:BorderRadius.circular(20)),
+        child:const Text('DRAG THE LIGHT BAND',style:TextStyle(color:Colors.white,fontSize:9,letterSpacing:1.1)))),
+    ]);
+  });
+  Widget _round(IconData icon,String tip,VoidCallback action)=>Material(color:Colors.black.withValues(alpha:0.58),shape:const CircleBorder(),
+    child:IconButton(onPressed:action,tooltip:tip,icon:Icon(icon,color:Colors.white),constraints:const BoxConstraints.tightFor(width:46,height:46)));
   @override
-  void dispose() {
-    _tracker.removeListener(_onTrackerUpdate);
-    _tracker.dispose();
-    _controller.dispose();
+  void dispose(){
+    _tracker.removeListener(_onTrackerUpdate);_tracker.dispose();_controller.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp,DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]);
     super.dispose();
   }
-
-  void _moveFocus(DragUpdateDetails details, double height) {
-    setState(() => _focusY = (_focusY + details.delta.dy / height).clamp(0.12, 0.88).toDouble());
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF20252A),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF20252A),
-        foregroundColor: Colors.white,
-        title: Text(widget.path.split(Platform.pathSeparator).last,
-          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
-        actions: [
-          IconButton(onPressed: _toggleCamera,
-            icon: Icon(_cameraEnabled ? Icons.videocam : Icons.videocam_off),
-            tooltip: 'Camera reading tracking'),
-          IconButton(onPressed: () => setState(() => _focusY = 0.46),
-            icon: const Icon(Icons.center_focus_strong_outlined), tooltip: 'Center focus')],
-      ),
-      body: Column(children: [
-        Expanded(child: LayoutBuilder(builder: (context, constraints) {
-          final h = constraints.maxHeight;
-          final bandHeight = h * _focusHeight;
-          final top = (h * _focusY - bandHeight / 2).clamp(0.0, h - bandHeight).toDouble();
-          return Stack(children: [
-            Positioned.fill(child: PdfViewPinch(controller: _controller)),
-            Positioned.fill(child: IgnorePointer(child: CustomPaint(
-              painter: FocusShadePainter(top: top, bandHeight: bandHeight, opacity: _dim),
-            ))),
-            Positioned(left: 0, right: 0, top: top, height: bandHeight,
-              child: GestureDetector(
-                onVerticalDragUpdate: (d) => _moveFocus(d, h),
-                child: Container(decoration: BoxDecoration(
-                  border: Border.symmetric(horizontal: BorderSide(color: const Color(0xFFB8D8D0).withValues(alpha: 0.8), width: 1)),
-                )),
-              )),
-            if (_cameraEnabled && _tracker.camera != null && _tracker.camera!.value.isInitialized)
-              Positioned(right: 12, top: 12, width: 104, height: 138, child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Stack(fit: StackFit.expand, children: [
-                  CameraPreview(_tracker.camera!),
-                  Align(alignment: Alignment.bottomCenter, child: Container(
-                    padding: const EdgeInsets.all(5), color: Colors.black.withValues(alpha: 0.55),
-                    child: Text(_tracker.calibrated ? 'HEAD TRACKING' : 'CALIBRATING',
-                      style: const TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 0.5)),
-                  )),
-                ]),
-              )),
-            Positioned(left: 14, top: 14, child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.48), borderRadius: BorderRadius.circular(20)),
-              child: const Text('DRAG THE LIGHT BAND', style: TextStyle(color: Colors.white, fontSize: 9, letterSpacing: 1.2)),
-            )),
-          ]);
-        })),
-        Container(
-          color: const Color(0xFF20252A),
-          padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (_cameraEnabled) Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(children: [
-                const Icon(Icons.face_retouching_natural, size: 16, color: Color(0xFFB8D8D0)),
-                const SizedBox(width: 8),
-                Expanded(child: Text(_tracker.status, style: const TextStyle(color: Colors.white70, fontSize: 11))),
-                if (_tracker.running) TextButton(onPressed: _tracker.calibrate, child: const Text('Calibrate')),
-              ]),
-            ),
-            if (_sensorCapabilities != null) Padding(
-              padding: const EdgeInsets.only(left: 24, bottom: 8),
-              child: Text(_sensorCapabilities!.summary,
-                style: const TextStyle(color: Colors.white54, fontSize: 10)),
-            ),
-            Row(children: [
-              const Text('SURROUNDING DIM', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.2)),
-              const Spacer(),
-              Text('${(_dim * 100).round()}%', style: const TextStyle(color: Color(0xFFB8D8D0), fontSize: 12)),
-            ]),
-            Slider(value: _dim, onChanged: (v) => setState(() => _dim = v),
-              min: 0.15, max: 0.82, activeColor: const Color(0xFFB8D8D0), inactiveColor: Colors.white24),
-            Row(children: [
-              const Text('FOCUS HEIGHT', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.2)),
-              const Spacer(),
-              Text('${(_focusHeight * 100).round()}%', style: const TextStyle(color: Color(0xFFB8D8D0), fontSize: 12)),
-            ]),
-            Slider(value: _focusHeight, onChanged: (v) => setState(() => _focusHeight = v),
-              min: 0.10, max: 0.34, activeColor: const Color(0xFFB8D8D0), inactiveColor: Colors.white24),
-          ]),
-        ),
-      ]),
-    );
-  }
+  Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xFF20252A),
+    appBar:_fullscreen?null:AppBar(backgroundColor:const Color(0xFF20252A),foregroundColor:Colors.white,
+      title:Text(widget.path.split(Platform.pathSeparator).last,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:14)),
+      actions:[
+        IconButton(onPressed:_fullscreenOptions,icon:const Icon(Icons.fullscreen),tooltip:'Fullscreen options'),
+        IconButton(onPressed:_toggleCamera,icon:Icon(_cameraEnabled?Icons.videocam:Icons.videocam_off),tooltip:'Camera reading tracking'),
+        IconButton(onPressed:()=>setState(()=>_focusY=0.46),icon:const Icon(Icons.center_focus_strong_outlined),tooltip:'Center focus')]),
+    body:_fullscreen?Stack(children:[
+      Positioned.fill(child:_page()),
+      Positioned(left:8,top:8,child:_round(Icons.arrow_back,'Back to reader',_exitFullscreen)),
+      Positioned(right:8,top:8,child:_round(Icons.fullscreen_exit,'Exit fullscreen',_exitFullscreen)),
+      Positioned(right:8,bottom:12,child:_round(Icons.tune,'Focus controls',_showFocusControls)),
+    ]):Column(children:[
+      Expanded(child:_page()),
+      SafeArea(top:false,child:ConstrainedBox(constraints:BoxConstraints(maxHeight:MediaQuery.of(context).size.height*0.43),
+        child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(22,12,22,16),child:_controls((fn)=>setState(fn))))),
+    ]));
 }
 
 class FocusShadePainter extends CustomPainter {
