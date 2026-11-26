@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
+import 'package:camera/camera.dart';
+import 'reading_tracker.dart';
 
 void main() => runApp(const ReadlightApp());
 
@@ -129,11 +131,14 @@ class _ReaderPageState extends State<ReaderPage> {
   double _dim = 0.58;
   double _focusY = 0.46;
   double _focusHeight = 0.19;
+  final ReadingTracker _tracker = ReadingTracker();
+  bool _cameraEnabled = false;
 
   @override
   void initState() {
     super.initState();
     _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path));
+    _tracker.addListener(_onTrackerUpdate);
   }
 
   @override
@@ -175,7 +180,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   border: Border.symmetric(horizontal: BorderSide(color: const Color(0xFFB8D8D0).withOpacity(0.8), width: 1)),
                 )),
               )),
-            Positioned(left: 14, top: 14, child: Container(
+            if (_cameraEnabled && _tracker.camera != null && _tracker.camera!.value.isInitialized)\n              Positioned(right: 12, top: 12, width: 104, height: 138, child: ClipRRect(\n                borderRadius: BorderRadius.circular(14),\n                child: Stack(fit: StackFit.expand, children: [\n                  CameraPreview(_tracker.camera!),\n                  Align(alignment: Alignment.bottomCenter, child: Container(\n                    padding: const EdgeInsets.all(5), color: Colors.black.withOpacity(0.55),\n                    child: Text(_tracker.calibrated ? 'GAZE ESTIMATE' : 'CALIBRATING',\n                      style: const TextStyle(color: Colors.white, fontSize: 8, letterSpacing: 0.5)),\n                  )),\n                ]),\n              )),\n            Positioned(left: 14, top: 14, child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.48), borderRadius: BorderRadius.circular(20)),
               child: const Text('DRAG THE LIGHT BAND', style: TextStyle(color: Colors.white, fontSize: 9, letterSpacing: 1.2)),
