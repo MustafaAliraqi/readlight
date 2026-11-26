@@ -143,7 +143,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _moveFocus(DragUpdateDetails details, double height) {
-    setState(() => _focusY = (_focusY + details.delta.dy / height).clamp(0.12, 0.88));
+    setState(() => _focusY = (_focusY + details.delta.dy / height).clamp(0.12, 0.88).toDouble());
   }
 
   @override
@@ -162,7 +162,7 @@ class _ReaderPageState extends State<ReaderPage> {
         Expanded(child: LayoutBuilder(builder: (context, constraints) {
           final h = constraints.maxHeight;
           final bandHeight = h * _focusHeight;
-          final top = (h * _focusY - bandHeight / 2).clamp(0.0, h - bandHeight);
+          final top = (h * _focusY - bandHeight / 2).clamp(0.0, h - bandHeight).toDouble();
           return Stack(children: [
             Positioned.fill(child: PdfViewPinch(controller: _controller)),
             Positioned.fill(child: IgnorePointer(child: CustomPaint(
