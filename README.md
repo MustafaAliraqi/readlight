@@ -59,6 +59,12 @@ GitHub Actions builds the Android release APK and unsigned iOS IPA on pull reque
 - Camera frames are processed on-device by ML Kit.
 - No account, analytics SDK, cloud upload, or network service is required by the reader.
 
+## Reader updates (v0.3.2)
+
+- Recently opened PDFs are saved in the app's local documents area.
+- The reader offers an Easy (5-second) or Hard (200-second) focus-marker interval.
+- The focus controls are presented in a draggable sheet.
+
 ## Release validation
 
 Automated analysis, tests, and Android/iOS compilation run in GitHub Actions. These checks do not replace physical-device testing. Camera tracking has not been validated against reference gaze targets on a range of phones, and the iOS IPA remains unsigned.
