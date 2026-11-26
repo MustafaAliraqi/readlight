@@ -2,42 +2,31 @@
 
 **Adaptive-focus PDF reader for iOS 16+ and Android**
 
-Readlight dims the surrounding page and keeps a reading region bright. The first version prioritizes reliable manual controls; camera-based gaze estimation is optional research, not a dependency.
+Readlight dims the page around a movable reading band. Optional camera assistance estimates vertical reading movement from facial landmarks and head pitch.
 
-## Product approach
+## Current prototype
+- Open local PDF files and read in-app.
+- Drag the focus band; adjust its height and surrounding dim level.
+- Toggle the front camera, view a small live preview, and calibrate your normal posture.
+- On-device ML Kit face detection estimates reading-line movement; smoothing and a dead zone reduce jitter.
+- Camera permission is opt-in. Frames are processed locally, not uploaded or stored.
 
-- Manual focus window: move and resize the illuminated region. Works on every supported phone.
-- PDF import: open a local PDF and read it inside the app.
-- Adjustable dimming.
-- Camera assist (planned, experimental): a selfie camera cannot reliably identify the exact paragraph being read. Any future assist must be confidence-aware and avoid abrupt jumps.
-- Face ID is not a public eye-tracking API. The app will not access Face ID sensors or biometric templates.
-- Scanned PDFs need OCR; that is not included in this initial scaffold.
+## Honest tracking limitation
+This version is a **head/eye-region proxy**, not precise pupil tracking. ML Kit Face Detection reports eye landmarks and head pose, but not iris gaze vectors. It can follow some head-assisted reading movement; it cannot consistently identify the exact word or paragraph, especially when only the eyes move. A future MediaPipe Face Landmarker/iris implementation and per-device calibration may improve this, but phone-camera gaze remains approximate.
 
-## Platforms
+## Build and install packages
+GitHub Actions workflow `.github/workflows/build-mobile.yml` builds:
+- Android release APK (directly installable after download; Android may ask to allow installation from the source).
+- iOS unsigned IPA archive. **An unsigned IPA cannot be installed normally**; it must be signed with an Apple Development/Distribution certificate and a provisioning profile, or re-signed by a compatible sideloading tool.
 
-Flutter targets **iOS 16+** and Android. PDF rendering uses `pdfx`; local file selection uses `file_picker`.
+Open the repository's **Actions → Build Readlight mobile packages → Run workflow** to start a build manually. Download each package from the completed run's **Artifacts** section. Pushes affecting app/workflow files also trigger the build.
 
-## Run
-
+## Local development
 ```sh
+flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
 flutter pub get
 flutter run
 ```
 
-For iOS, set the deployment target to 16.0 or later in Xcode.
-
-## Status
-
-This is an initial app scaffold and reader interaction prototype, not a store-ready release. Paragraph extraction, OCR, accessibility testing, camera calibration, and device validation remain future work.
-
-## Architecture
-
-1. PDF renderer provides page content.
-2. Focus controller maintains a normalized focus rectangle and dimming level.
-3. Touch adjusts focus immediately.
-4. A future text-layout/OCR module can snap focus to paragraph bounds.
-5. A future camera module may suggest focus after calibration and opt-in; it must not take control when confidence is low.
-
-## Privacy
-
-The initial build requests no camera permission and processes no biometric data. Any future camera assist should be opt-in and process frames on-device.
+## Not yet implemented
+PDF text extraction and paragraph snapping, OCR for scanned documents, true iris/pupil gaze tracking, signed iOS distribution, and real-device QA. The current code has not been validated on physical iOS/Android devices.
