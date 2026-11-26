@@ -160,7 +160,7 @@ class _ReaderPageState extends State<ReaderPage> {
     setState(()=>_cameraEnabled=true);await _tracker.start();
     if(!_tracker.running&&mounted){setState(()=>_cameraEnabled=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_tracker.status)));}
   }
-  Future<void> _fullscreen(bool landscape) async {
+  Future<void> _enterFullscreen(bool landscape) async {
     setState(()=>_fullscreen=true);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     await SystemChrome.setPreferredOrientations(landscape?[DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]:[DeviceOrientation.portraitUp]);
@@ -174,9 +174,9 @@ class _ReaderPageState extends State<ReaderPage> {
     builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
       const Padding(padding:EdgeInsets.all(16),child:Text('FULL SCREEN MODE',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
       ListTile(leading:const Icon(Icons.fit_screen,color:Color(0xFFB8D8D0)),title:const Text('Fullscreen · fit',style:TextStyle(color:Colors.white)),
-        subtitle:const Text('Keep current orientation',style:TextStyle(color:Colors.white60)),onTap(){Navigator.pop(ctx);_fullscreen(false);}),
+        subtitle:const Text('Keep current orientation',style:TextStyle(color:Colors.white60)),onTap: () {Navigator.pop(ctx);_enterFullscreen(false);}),
       ListTile(leading:const Icon(Icons.screen_rotation,color:Color(0xFFB8D8D0)),title:const Text('Fullscreen · landscape',style:TextStyle(color:Colors.white)),
-        subtitle:const Text('Rotate to landscape',style:TextStyle(color:Colors.white60)),onTap(){Navigator.pop(ctx);_fullscreen(true);}),
+        subtitle:const Text('Rotate to landscape',style:TextStyle(color:Colors.white60)),onTap: () {Navigator.pop(ctx);_enterFullscreen(true);}),
     ])));
   void _showFocusControls()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF20252A),
     builder:(ctx)=>SafeArea(child:StatefulBuilder(builder:(context,refresh){
@@ -191,7 +191,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _slider('SURROUNDING DIM',_dim,'${(_dim*100).round()}%',0.15,0.82,(v)=>update(()=>_dim=v)),
     _slider('FOCUS POSITION',_focusY,'${(_focusY*100).round()}%',0.08,0.92,(v)=>update(()=>_focusY=v)),
     _slider('FOCUS HEIGHT',_focusHeight,'${(_focusHeight*100).round()}%',0.10,0.34,(v)=>update(()=>_focusHeight=v)),
-    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>update(()=>{_focusY=0.46;_focusHeight=0.19;}),icon:const Icon(Icons.center_focus_strong_outlined),label:const Text('Reset focus band'))),
+    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>update(() {_focusY=0.46;_focusHeight=0.19;}),icon:const Icon(Icons.center_focus_strong_outlined),label:const Text('Reset focus band'))),
   ]);
   Widget _slider(String title,double value,String text,double min,double max,ValueChanged<double> change)=>Column(children:[
     Row(children:[Text(title,style:const TextStyle(color:Colors.white70,fontSize:10,letterSpacing:1.1)),const Spacer(),Text(text,style:const TextStyle(color:Color(0xFFB8D8D0),fontSize:12))]),
