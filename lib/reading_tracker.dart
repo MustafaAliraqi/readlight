@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'dart:ui' show Size;
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 /// Local, experimental head/eye-region proxy for vertical reading position.
@@ -27,7 +27,7 @@ class ReadingTracker extends ChangeNotifier {
       final front = cams.where((c) => c.lensDirection == CameraLensDirection.front);
       if (front.isEmpty) { status = 'No front camera'; notifyListeners(); return; }
       final desc = front.first;
-      camera = CameraController(desc, ResolutionPreset.low, enableAudio: false,
+      calibrated = false;\n      _calibration.clear();\n      camera = CameraController(desc, ResolutionPreset.low, enableAudio: false,
           imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
               ? ImageFormatGroup.bgra8888 : ImageFormatGroup.nv21);
       await camera!.initialize();
@@ -87,12 +87,12 @@ class ReadingTracker extends ChangeNotifier {
         return;
       }
       // Head pitch is a proxy for line movement, not direct eye gaze.
-      final delta = (pitch - _neutralPitch).clamp(-18.0, 18.0);
-      final target = (0.46 + delta * 0.014).clamp(0.16, 0.84);
+      final delta = (pitch - _neutralPitch).clamp(-18.0, 18.0).toDouble();
+      final target = (0.46 + delta * 0.014).clamp(0.16, 0.84).toDouble();
       // Dead zone + exponential smoothing limits jitter and sudden jumps.
       if ((target - _filtered).abs() > 0.018) {
         _filtered += (target - _filtered) * 0.13;
-        _filtered = _filtered.clamp(0.12, 0.88);
+        _filtered = _filtered.clamp(0.12, 0.88).toDouble();
       }
       status = 'Tracking on · head/eye estimate';
       notifyListeners();
