@@ -1211,7 +1211,8 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
                                         tooltip: 'Copy text',
                                         onPressed: () async {
                                           await Clipboard.setData(ClipboardData(text: _text!));
-                                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OCR text copied.')));
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OCR text copied.')));
                                         },
                                         icon: const Icon(Icons.copy_rounded),
                                       ),
