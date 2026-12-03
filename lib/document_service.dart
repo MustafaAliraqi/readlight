@@ -55,8 +55,9 @@ class DocumentService {
       final disposition = response.headers.value(HttpHeaders.contentDispositionHeader);
       final urlName = Uri.decodeComponent(uri.pathSegments.isEmpty ? '' : uri.pathSegments.last);
       final name = _safeFilename(_filenameFromDisposition(disposition) ?? urlName);
-      var extension = p.extension(name).replaceFirst('.', '').toLowerCase();
-      if (extension.isEmpty || !supportedExtensions.contains(extension)) {
+      final originalExtension = p.extension(name).replaceFirst('.', '').toLowerCase();
+      var extension = originalExtension;
+      if (!supportedExtensions.contains(extension)) {
         extension = _extensionForMime(response.headers.contentType?.mimeType.toLowerCase()) ?? '';
       }
       if (extension.isEmpty || !supportedExtensions.contains(extension)) {
