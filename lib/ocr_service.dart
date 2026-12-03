@@ -46,7 +46,7 @@ class OcrService {
 
           final imageFile = File(p.join(
             temporaryDirectory.path,
-            'readlight_ocr_$pageNumber_${DateTime.now().microsecondsSinceEpoch}.png',
+            'readlight_ocr_${pageNumber}_${DateTime.now().microsecondsSinceEpoch}.png',
           ));
           await imageFile.writeAsBytes(rendered.bytes, flush: true);
           try {
