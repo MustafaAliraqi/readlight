@@ -29,8 +29,8 @@ class DocumentService {
   }) async {
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null || !uri.hasAuthority ||
-        (uri.scheme != 'https' && uri.scheme != 'http')) {
-      throw const FormatException('Enter a valid HTTP or HTTPS link.');
+        uri.scheme != 'https') {
+      throw const FormatException('Use a direct HTTPS link to keep downloads encrypted.');
     }
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
@@ -64,7 +64,7 @@ class DocumentService {
       }
 
       final root = await _libraryDirectory();
-      final cleanName = p.extension(name).isEmpty ? '${p.basenameWithoutExtension(name)}.$extension' : name;
+      final cleanName = originalExtension == extension ? name : '${p.basenameWithoutExtension(name)}.$extension';
       final target = File(p.join(root.path, '${DateTime.now().millisecondsSinceEpoch}_$cleanName'));
       partialFile = File('${target.path}.part');
       final sink = partialFile.openWrite();
