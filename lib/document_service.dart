@@ -52,7 +52,7 @@ class DocumentService {
         throw const FormatException('This file is larger than Readlight’s 150 MB download limit.');
       }
 
-      final disposition = response.headers.value(HttpHeaders.contentDispositionHeader);
+      final disposition = response.headers.value('content-disposition');
       final urlName = Uri.decodeComponent(uri.pathSegments.isEmpty ? '' : uri.pathSegments.last);
       final name = _safeFilename(_filenameFromDisposition(disposition) ?? urlName);
       final originalExtension = p.extension(name).replaceFirst('.', '').toLowerCase();
@@ -201,7 +201,7 @@ class DocumentService {
     for (final paragraph in paragraphs) {
       final value = paragraph.descendants.whereType<XmlElement>()
           .where((element) => element.name.local == 't')
-          .map((element) => element.text).join();
+          .map((element) => element.innerText).join();
       if (value.trim().isNotEmpty) output.add(value.trim());
     }
     return output.join('\n\n');
@@ -236,7 +236,7 @@ class DocumentService {
       final xml = XmlDocument.parse(utf8.decode(sharedFile.content as List<int>, allowMalformed: true));
       for (final item in xml.descendants.whereType<XmlElement>().where((e) => e.name.local == 'si')) {
         sharedStrings.add(item.descendants.whereType<XmlElement>()
-            .where((e) => e.name.local == 't').map((e) => e.text).join());
+            .where((e) => e.name.local == 't').map((e) => e.innerText).join());
       }
     }
     final sheets = archive.files
@@ -258,7 +258,7 @@ class DocumentService {
             value = index != null && index >= 0 && index < sharedStrings.length ? sharedStrings[index] : '';
           } else if (type == 'inlineStr') {
             value = cell.descendants.whereType<XmlElement>()
-                .where((e) => e.name.local == 't').map((e) => e.text).join();
+                .where((e) => e.name.local == 't').map((e) => e.innerText).join();
           }
           cells.add(value);
         }
