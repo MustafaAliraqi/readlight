@@ -1009,7 +1009,7 @@ class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
             children: [
               Text(title, style: const TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1)),
               const Spacer(),
-              Text('${value.round()}$suffix', style: const TextStyle(color: Color(0xFFB8D8D0))),
+              Text(suffix == ' px' ? '${value.round()} px' : '${(value * 100).round()}%', style: const TextStyle(color: Color(0xFFB8D8D0))),
             ],
           ),
           Slider(value: value, min: min, max: max, onChanged: onChanged, activeColor: const Color(0xFFB8D8D0), inactiveColor: Colors.white24),
