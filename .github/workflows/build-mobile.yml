@@ -66,9 +66,9 @@ jobs:
           missing = [a for a in artifacts if a not in content]
           if missing:
               if gradle.suffix == '.kts':
-                  block = '\\ndependencies {\\n' + ''.join(f'    implementation("{a}")\\n' for a in missing) + '}\\n'
+                  block = '\ndependencies {\n' + ''.join(f'    implementation("{a}")\n' for a in missing) + '}\n'
               else:
-                  block = '\\ndependencies {\\n' + ''.join(f"    implementation '{a}'\\n" for a in missing) + '}\\n'
+                  block = '\ndependencies {\n' + ''.join(f"    implementation '{a}'\n" for a in missing) + '}\n'
               gradle.write_text(content + block)
           print('Configured ML Kit artifacts in', gradle)
           PY
