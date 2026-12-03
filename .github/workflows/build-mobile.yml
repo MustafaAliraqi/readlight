@@ -48,6 +48,30 @@ jobs:
       - name: Verify native sensor bridge survived generation
         run: grep -q 'com.mustafa.readlight/sensors' android/app/src/main/kotlin/com/mustafa/readlight/readlight/MainActivity.kt
       - run: flutter pub get
+      - name: Add ML Kit recognizer artifacts required by R8
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          gradle = next((p for p in candidates if p.exists()), None)
+          if gradle is None:
+              raise SystemExit('Generated Android app Gradle file not found')
+          content = gradle.read_text()
+          artifacts = [
+              'com.google.mlkit:text-recognition-chinese:16.0.1',
+              'com.google.mlkit:text-recognition-devanagari:16.0.1',
+              'com.google.mlkit:text-recognition-japanese:16.0.1',
+              'com.google.mlkit:text-recognition-korean:16.0.1',
+          ]
+          missing = [a for a in artifacts if a not in content]
+          if missing:
+              if gradle.suffix == '.kts':
+                  block = '\\ndependencies {\\n' + ''.join(f'    implementation("{a}")\\n' for a in missing) + '}\\n'
+              else:
+                  block = '\\ndependencies {\\n' + ''.join(f"    implementation '{a}'\\n" for a in missing) + '}\\n'
+              gradle.write_text(content + block)
+          print('Configured ML Kit artifacts in', gradle)
+          PY
       - name: Patch missing CameraX compile dependency
         run: |
           python3 - <<'PY'
