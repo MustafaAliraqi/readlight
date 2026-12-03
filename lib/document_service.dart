@@ -200,7 +200,7 @@ class DocumentService {
     for (final paragraph in paragraphs) {
       final value = paragraph.descendants.whereType<XmlElement>()
           .where((element) => element.name.local == 't')
-          .map((element) => element.innerText).join();
+          .map((element) => element.text).join();
       if (value.trim().isNotEmpty) output.add(value.trim());
     }
     return output.join('\n\n');
@@ -235,7 +235,7 @@ class DocumentService {
       final xml = XmlDocument.parse(utf8.decode(sharedFile.content as List<int>, allowMalformed: true));
       for (final item in xml.descendants.whereType<XmlElement>().where((e) => e.name.local == 'si')) {
         sharedStrings.add(item.descendants.whereType<XmlElement>()
-            .where((e) => e.name.local == 't').map((e) => e.innerText).join());
+            .where((e) => e.name.local == 't').map((e) => e.text).join());
       }
     }
     final sheets = archive.files
@@ -251,13 +251,13 @@ class DocumentService {
           final type = cell.getAttribute('t');
           final valueNodes = cell.descendants.whereType<XmlElement>()
               .where((e) => e.name.local == 'v').toList();
-          var value = valueNodes.isEmpty ? '' : valueNodes.first.innerText;
+          var value = valueNodes.isEmpty ? '' : valueNodes.first.text;
           if (type == 's') {
             final index = int.tryParse(value);
             value = index != null && index >= 0 && index < sharedStrings.length ? sharedStrings[index] : '';
           } else if (type == 'inlineStr') {
             value = cell.descendants.whereType<XmlElement>()
-                .where((e) => e.name.local == 't').map((e) => e.innerText).join();
+                .where((e) => e.name.local == 't').map((e) => e.text).join();
           }
           cells.add(value);
         }
