@@ -1,102 +1,502 @@
-import 'dart:io';
 import 'dart:async';
+import 'dart:io';
+
+import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pdfx/pdfx.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:camera/camera.dart';
+import 'package:pdfx/pdfx.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'document_service.dart';
+import 'ocr_service.dart';
 import 'reading_tracker.dart';
 import 'sensor_capabilities.dart';
 
 void main() => runApp(const ReadlightApp());
+
+const _ink = Color(0xFF1C2926);
+const _muted = Color(0xFF71807A);
+const _paper = Color(0xFFF5F6F2);
+const _sage = Color(0xFFDCEBE3);
+const _accent = Color(0xFF426D5C);
 
 class ReadlightApp extends StatelessWidget {
   const ReadlightApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF17212B);
     return MaterialApp(
       title: 'Readlight',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFB8D8D0)),
-        scaffoldBackgroundColor: const Color(0xFFF4F5F2),
-        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF4F5F2), foregroundColor: ink),
+        scaffoldBackgroundColor: _paper,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: _accent,
+          brightness: Brightness.light,
+          surface: _paper,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: _paper,
+          foregroundColor: _ink,
+          elevation: 0,
+          centerTitle: false,
+        ),
+        cardTheme: CardTheme(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          margin: EdgeInsets.zero,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+        ),
       ),
       home: const HomePage(),
     );
   }
 }
 
-
 class HomePage extends StatefulWidget {
- const HomePage({super.key});
- @override State<HomePage> createState()=>_HomePageState();
+  const HomePage({super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
 }
-class _HomePageState extends State<HomePage>{
- static const _key='readlight_recent_pdf_paths';
- List<String> _recent=[]; bool _loading=true;
- @override void initState(){super.initState();_loadRecent();}
- Future<void> _loadRecent() async{
-  final prefs=await SharedPreferences.getInstance();final paths=prefs.getStringList(_key)??[];
-  final valid=paths.where((p)=>File(p).existsSync()).toList();
-  if(!mounted)return;setState(() {_recent = valid; _loading = false;});
-  if(valid.length!=paths.length)await prefs.setStringList(_key,valid);
- }
- Future<String> _copyIntoApp(String source) async{
-  final dir=await getApplicationDocumentsDirectory();
-  final folder=Directory(dir.path+Platform.pathSeparator+'Readlight');await folder.create(recursive:true);
-  if(source.startsWith(folder.path))return source;
-  final safe=source.split(Platform.pathSeparator).last.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'),'_');
-  final target=folder.path+Platform.pathSeparator+DateTime.now().millisecondsSinceEpoch.toString()+'_'+safe;
-  return (await File(source).copy(target)).path;
- }
- Future<void> _remember(String path) async{
-  _recent=[path,..._recent.where((p)=>p!=path)].take(15).toList();
-  final prefs=await SharedPreferences.getInstance();await prefs.setStringList(_key,_recent);
-  if(mounted)setState((){});
- }
- Future<void> _openPath(String path) async{
-  if(!File(path).existsSync()){await _loadRecent();return;}
-  final pace=await showDialog<int>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
-   title:const Text('Choose reading pace'),
-   content:const Text('Choose task difficulty. The focus marker advances automatically.'),
-   actions:[
-    TextButton(onPressed:()=>Navigator.pop(ctx,200),child:const Column(crossAxisAlignment:CrossAxisAlignment.end,children:[Text('HARD TASK'),Text('1 line / 200 sec')])),
-    FilledButton(onPressed:()=>Navigator.pop(ctx,5),child:const Column(crossAxisAlignment:CrossAxisAlignment.end,children:[Text('EASY TASK'),Text('1 line / 5 sec')])),
-   ]));
-  if(!mounted||pace==null)return;
-  await _remember(path);
-  if(!mounted)return;
-  Navigator.of(context).push(MaterialPageRoute(builder:(_)=>ReaderPage(path:path,secondsPerLine:pace)));
- }
- Future<void> _openPdf() async{
-  try{
-   final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:const['pdf'],withData:false);
-   if(!mounted||result==null||result.files.isEmpty)return;final path=result.files.single.path;
-   if(path==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Save this PDF to Files and try again.')));return;}
-   await _openPath(await _copyIntoApp(path));
-  }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open this PDF.')));}
- }
- Future<void> _remove(String path) async{
-  _recent.remove(path);final prefs=await SharedPreferences.getInstance();await prefs.setStringList(_key,_recent);if(mounted)setState((){});
- }
- @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xFFF4F5F2),
-  body:SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,20,24,20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-   Row(children:[Container(width:38,height:38,decoration:BoxDecoration(color:const Color(0xFF17212B),borderRadius:BorderRadius.circular(12)),child:const Icon(Icons.light_mode_rounded,color:Color(0xFFD5E9E1))),const SizedBox(width:12),const Text('READLIGHT',style:TextStyle(letterSpacing:2.1,fontWeight:FontWeight.w800,fontSize:13))]),
-   const SizedBox(height:24),const Text('Recently opened',style:TextStyle(fontSize:27,fontWeight:FontWeight.w700,color:Color(0xFF17212B))),
-   const SizedBox(height:8),const Text('Your files stay on your device',style:TextStyle(color:Color(0xFF65717A))),const SizedBox(height:16),
-   Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_recent.isEmpty?const Center(child:Text('No recent PDFs. Open a file to begin.')):
-    ListView.separated(itemCount:_recent.length,separatorBuilder:(_,__)=>const SizedBox(height:8),itemBuilder:(context,i){
-     final path=_recent[i];final name=path.split(Platform.pathSeparator).last.replaceFirst(RegExp(r'^\d+_'),'');
-     return Card(color:Colors.white,child:ListTile(leading:const Icon(Icons.picture_as_pdf_outlined),title:Text(name,maxLines:2,overflow:TextOverflow.ellipsis),subtitle:const Text('Stored locally'),onTap:()=>_openPath(path),trailing:IconButton(icon:const Icon(Icons.close),tooltip:'Remove from recent',onPressed:()=>_remove(path))));
-    })),
-   SizedBox(width:double.infinity,height:56,child:FilledButton.icon(onPressed:_openPdf,icon:const Icon(Icons.add),label:const Text('Open a PDF'),style:FilledButton.styleFrom(backgroundColor:const Color(0xFF17212B),foregroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))))),
-  ]))));
+
+class _HomePageState extends State<HomePage> {
+  static const _recentKey = 'readlight_recent_pdf_paths';
+  List<String> _recent = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
+
+  Future<Directory> _libraryDirectory() async {
+    final documents = await getApplicationDocumentsDirectory();
+    final directory = Directory(p.join(documents.path, 'Readlight'));
+    await directory.create(recursive: true);
+    return directory;
+  }
+
+  Future<String> _copyIntoApp(String source) async {
+    final folder = await _libraryDirectory();
+    final normalizedSource = p.normalize(source);
+    if (normalizedSource.startsWith('${p.normalize(folder.path)}${p.separator}')) {
+      return source;
+    }
+    final safeName = p.basename(source).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final target = File(p.join(
+      folder.path,
+      '${DateTime.now().millisecondsSinceEpoch}_$safeName',
+    ));
+    return (await File(source).copy(target.path)).path;
+  }
+
+  Future<void> _loadRecent() async {
+    final prefs = await SharedPreferences.getInstance();
+    final paths = prefs.getStringList(_recentKey) ?? [];
+    final valid = paths.where((path) => File(path).existsSync()).toList();
+    if (!mounted) return;
+    setState(() {
+      _recent = valid;
+      _loading = false;
+    });
+    if (valid.length != paths.length) {
+      await prefs.setStringList(_recentKey, valid);
+    }
+  }
+
+  Future<void> _remember(String path) async {
+    _recent = [path, ..._recent.where((item) => item != path)].take(30).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_recentKey, _recent);
+    if (mounted) setState(() {});
+  }
+
+  Future<int?> _chooseReadingPace() => showDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Choose your reading pace'),
+          content: const Text(
+            'Readlight can move the focus guide at a slower or faster pace. '
+            'You can change the focus position at any time.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 200),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [Text('HARD TASK'), Text('One step every 200 sec')],
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, 5),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [Text('EASY TASK'), Text('One step every 5 sec')],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Future<void> _openPath(String path) async {
+    if (!await File(path).exists()) {
+      await _loadRecent();
+      return;
+    }
+    final extension = p.extension(path).replaceFirst('.', '').toLowerCase();
+    if (!DocumentService.isSupportedPath(path)) {
+      _showMessage('This file type is not supported yet.');
+      return;
+    }
+    if (DocumentService.isImagePath(path)) {
+      await _remember(path);
+      if (!mounted) return;
+      Navigator.push(context, MaterialPageRoute(
+        builder: (_) => ImageOcrPage(path: path),
+      ));
+      return;
+    }
+
+    final pace = await _chooseReadingPace();
+    if (!mounted || pace == null) return;
+    await _remember(path);
+    if (!mounted) return;
+    final page = extension == 'pdf'
+        ? ReaderPage(path: path, secondsPerLine: pace)
+        : TextDocumentReaderPage(path: path, secondsPerLine: pace);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: DocumentService.supportedExtensions,
+        withData: false,
+      );
+      if (!mounted || result == null || result.files.isEmpty) return;
+      final path = result.files.single.path;
+      if (path == null) {
+        _showMessage('The selected file could not be accessed.');
+        return;
+      }
+      await _openPath(await _copyIntoApp(path));
+    } catch (error) {
+      _showMessage('Could not open this file: $error');
+    }
+  }
+
+  Future<void> _downloadFromLink() async {
+    final controller = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Open from a link'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Paste a direct link to a document.'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.url,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'https://example.com/book.pdf',
+                prefixIcon: Icon(Icons.link_rounded),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'The downloaded file is stored in your Readlight library on this device.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Download'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || url == null || url.isEmpty) return;
+
+    final progress = ValueNotifier<double?>(null);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<double?>(
+        valueListenable: progress,
+        builder: (context, value, _) => AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Downloading document'),
+              const SizedBox(height: 18),
+              LinearProgressIndicator(value: value),
+              const SizedBox(height: 8),
+              Text(value == null ? 'Connecting…' : '${(value * 100).round()}%'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    try {
+      final file = await DocumentService.downloadToLibrary(
+        url,
+        onProgress: (received, total) {
+          if (total > 0) progress.value = (received / total).clamp(0, 1);
+        },
+      );
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await _remember(file.path);
+      _showMessage('Saved to your Readlight library.');
+      await _openPath(file.path);
+    } catch (error) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        _showMessage('Download failed: $error');
+      }
+    } finally {
+      progress.dispose();
+    }
+  }
+
+  Future<void> _removeRecent(String path) async {
+    _recent.remove(path);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_recentKey, _recent);
+    if (mounted) setState(() {});
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Widget _actionCard({
+    required IconData icon,
+    required String title,
+    required String description,
+    required VoidCallback onTap,
+    bool primary = false,
+  }) {
+    final background = primary ? _ink : Colors.white;
+    final foreground = primary ? Colors.white : _ink;
+    return Expanded(
+      child: Material(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: primary ? const Color(0xFFC8E0D4) : _accent, size: 24),
+                const SizedBox(height: 22),
+                Text(title, style: TextStyle(color: foreground, fontWeight: FontWeight.w700, fontSize: 15)),
+                const SizedBox(height: 5),
+                Text(description, style: TextStyle(color: foreground.withValues(alpha: 0.66), fontSize: 11, height: 1.3)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _displayName(String path) {
+    final name = p.basename(path);
+    return name.replaceFirst(RegExp(r'^\d+_'), '');
+  }
+
+  String _formatLabel(String path) => p.extension(path).replaceFirst('.', '').toUpperCase();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(14)),
+                    child: const Icon(Icons.wb_twilight_rounded, color: Color(0xFFC8E0D4)),
+                  ),
+                  const SizedBox(width: 12),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('READLIGHT', style: TextStyle(fontSize: 12, letterSpacing: 2.3, fontWeight: FontWeight.w800, color: _ink)),
+                      SizedBox(height: 2),
+                      Text('A calmer way to read', style: TextStyle(color: _muted, fontSize: 11)),
+                    ],
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Refresh library',
+                    onPressed: _loadRecent,
+                    icon: const Icon(Icons.refresh_rounded, color: _muted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 30),
+              const Text('Your reading space', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -0.7, color: _ink)),
+              const SizedBox(height: 7),
+              const Text('Open a file or bring a book in from the web.', style: TextStyle(color: _muted, fontSize: 13)),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  _actionCard(
+                    icon: Icons.folder_open_rounded,
+                    title: 'Browse files',
+                    description: 'Choose a document on your device',
+                    onTap: _pickDocument,
+                    primary: true,
+                  ),
+                  const SizedBox(width: 12),
+                  _actionCard(
+                    icon: Icons.link_rounded,
+                    title: 'From a link',
+                    description: 'Download and open a document',
+                    onTap: _downloadFromLink,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 27),
+              Row(
+                children: [
+                  const Text('Recently opened', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: _ink)),
+                  const Spacer(),
+                  Text('${_recent.length} FILES', style: const TextStyle(fontSize: 10, letterSpacing: 1.2, color: _muted)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _recent.isEmpty
+                        ? Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(22),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                            child: const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.menu_book_rounded, size: 34, color: Color(0xFF91A99D)),
+                                SizedBox(height: 12),
+                                Text('Your library is ready', style: TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+                                SizedBox(height: 5),
+                                Text('Documents you open will appear here and remain stored on this device.', textAlign: TextAlign.center, style: TextStyle(color: _muted, fontSize: 12, height: 1.4)),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: _recent.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final path = _recent[index];
+                              return Material(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+                                  leading: Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(color: _sage, borderRadius: BorderRadius.circular(12)),
+                                    child: Icon(
+                                      DocumentService.isImagePath(path) ? Icons.image_outlined : Icons.description_outlined,
+                                      color: _accent,
+                                    ),
+                                  ),
+                                  title: Text(_displayName(path), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: _ink)),
+                                  subtitle: Text('${_formatLabel(path)}  ·  Stored on this device', style: const TextStyle(fontSize: 10, color: _muted)),
+                                  onTap: () => _openPath(path),
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: 'File options',
+                                    onSelected: (value) {
+                                      if (value == 'remove') _removeRecent(path);
+                                      if (value == 'delete') _deleteFile(path);
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(value: 'remove', child: Text('Remove from recent')),
+                                      PopupMenuItem(value: 'delete', child: Text('Delete local copy')),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'PDF  ·  DOCX  ·  EPUB  ·  ODT  ·  PPTX  ·  XLSX  ·  TXT  ·  HTML  ·  RTF  ·  IMAGES',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 9, letterSpacing: 0.3, color: _muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteFile(String path) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete local copy?'),
+        content: const Text('This removes the saved file from Readlight on this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+      await _removeRecent(path);
+      _showMessage('Local copy deleted.');
+    } catch (error) {
+      _showMessage('Could not delete this file: $error');
+    }
+  }
 }
 
 class ReaderPage extends StatefulWidget {
@@ -106,120 +506,704 @@ class ReaderPage extends StatefulWidget {
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
+
 class _ReaderPageState extends State<ReaderPage> {
   late final PdfControllerPinch _controller;
-  double _dim=0.58, _focusY=0.46, _focusHeight=0.19;
-  final ReadingTracker _tracker=ReadingTracker();
-  bool _cameraEnabled=false, _fullscreen=false;
+  double _dim = 0.58, _focusY = 0.46, _focusHeight = 0.19;
+  final ReadingTracker _tracker = ReadingTracker();
+  bool _cameraEnabled = false, _fullscreen = false;
   Timer? _readingTimer;
   SensorCapabilities? _sensorCapabilities;
+
   @override
   void initState() {
     super.initState();
-    _controller=PdfControllerPinch(document: PdfDocument.openFile(widget.path));
+    _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path));
     _tracker.addListener(_onTrackerUpdate);
-    _readingTimer=Timer.periodic(Duration(seconds:widget.secondsPerLine),(_)=>_advanceReadingLine());
-    SensorCapabilities.detect().then((v){if(mounted)setState(()=>_sensorCapabilities=v);});
+    _readingTimer = Timer.periodic(Duration(seconds: widget.secondsPerLine), (_) => _advanceReadingLine());
+    SensorCapabilities.detect().then((value) {
+      if (mounted) setState(() => _sensorCapabilities = value);
+    });
   }
-  void _onTrackerUpdate(){if(mounted&&_cameraEnabled&&_tracker.calibrated)setState(()=>_focusY=_tracker.focusY);}
-  void _advanceReadingLine(){
-    if(!mounted)return;
-    if(_focusY>=0.88){
-      _controller.nextPage(duration:const Duration(milliseconds:280),curve:Curves.easeOut);
-      setState(()=>_focusY=0.12);
+
+  void _onTrackerUpdate() {
+    if (mounted && _cameraEnabled && _tracker.calibrated) setState(() => _focusY = _tracker.focusY);
+  }
+
+  void _advanceReadingLine() {
+    if (!mounted) return;
+    if (_focusY >= 0.88) {
+      _controller.nextPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+      setState(() => _focusY = 0.12);
     } else {
-      setState(()=>_focusY=(_focusY+0.014).clamp(0.08,0.92).toDouble());
+      setState(() => _focusY = (_focusY + 0.014).clamp(0.08, 0.92).toDouble());
     }
   }
+
   Future<void> _toggleCamera() async {
-    if(_cameraEnabled){setState(()=>_cameraEnabled=false);await _tracker.stop();return;}
-    setState(()=>_cameraEnabled=true);await _tracker.start();
-    if(!_tracker.running&&mounted){setState(()=>_cameraEnabled=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_tracker.status)));}
+    if (_cameraEnabled) {
+      setState(() => _cameraEnabled = false);
+      await _tracker.stop();
+      return;
+    }
+    setState(() => _cameraEnabled = true);
+    await _tracker.start();
+    if (!_tracker.running && mounted) {
+      setState(() => _cameraEnabled = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_tracker.status)));
+    }
   }
+
+  Future<void> _shareFile() async {
+    await Share.shareXFiles([XFile(widget.path)], subject: p.basename(widget.path));
+  }
+
+  Future<void> _runOcr() async {
+    final progress = ValueNotifier<String>('Preparing document…');
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<String>(
+        valueListenable: progress,
+        builder: (context, value, _) => AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              const Text('Reading text from scanned pages'),
+              const SizedBox(height: 8),
+              Text(value, style: const TextStyle(color: _muted, fontSize: 12)),
+            ],
+          ),
+        ),
+      ),
+    );
+    try {
+      final text = await OcrService.recognizePdf(
+        widget.path,
+        onProgress: (completed, total) => progress.value = 'Page $completed of $total',
+      );
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      if (text.isEmpty) {
+        _message('No readable Latin-script text was detected.');
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Recognized text'),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: MediaQuery.of(context).size.height * 0.58,
+              child: SingleChildScrollView(child: SelectableText(text)),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (context.mounted) Navigator.pop(context);
+                  _message('OCR text copied.');
+                },
+                child: const Text('Copy text'),
+              ),
+              FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+            ],
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        _message('OCR could not complete: $error');
+      }
+    } finally {
+      progress.dispose();
+    }
+  }
+
+  void _message(String message) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _enterFullscreen(bool landscape) async {
-    setState(()=>_fullscreen=true);
+    setState(() => _fullscreen = true);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    await SystemChrome.setPreferredOrientations(landscape?[DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]:[DeviceOrientation.portraitUp]);
+    await SystemChrome.setPreferredOrientations(
+      landscape
+          ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          : [DeviceOrientation.portraitUp],
+    );
   }
+
   Future<void> _exitFullscreen() async {
-    setState(()=>_fullscreen=false);
+    setState(() => _fullscreen = false);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp,DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]);
-  }
-  void _fullscreenOptions()=>showModalBottomSheet<void>(context:context,backgroundColor:const Color(0xFF20252A),
-    builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      const Padding(padding:EdgeInsets.all(16),child:Text('FULL SCREEN MODE',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
-      ListTile(leading:const Icon(Icons.fit_screen,color:Color(0xFFB8D8D0)),title:const Text('Fullscreen · fit',style:TextStyle(color:Colors.white)),
-        subtitle:const Text('Keep current orientation',style:TextStyle(color:Colors.white60)),onTap: () {Navigator.pop(ctx);_enterFullscreen(false);}),
-      ListTile(leading:const Icon(Icons.screen_rotation,color:Color(0xFFB8D8D0)),title:const Text('Fullscreen · landscape',style:TextStyle(color:Colors.white)),
-        subtitle:const Text('Rotate to landscape',style:TextStyle(color:Colors.white60)),onTap: () {Navigator.pop(ctx);_enterFullscreen(true);}),
-    ])));
-  void _showFocusControls()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF20252A),
-    builder:(ctx)=>DraggableScrollableSheet(expand:false,initialChildSize:0.48,minChildSize:0.20,maxChildSize:0.88,
-      builder:(context,scrollController)=>SafeArea(child:Column(children:[
-        Container(width:44,height:5,margin:const EdgeInsets.symmetric(vertical:12),decoration:BoxDecoration(color:Colors.white38,borderRadius:BorderRadius.circular(8))),
-        Expanded(child:SingleChildScrollView(controller:scrollController,padding:const EdgeInsets.fromLTRB(20,4,20,24),child:_controls((fn)=>setState(fn)))),
-      ])))); 
-  Widget _controls(void Function(VoidCallback) update)=>Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-    if(_cameraEnabled)Row(children:[const Icon(Icons.face_retouching_natural,size:16,color:Color(0xFFB8D8D0)),const SizedBox(width:8),
-      Expanded(child:Text(_tracker.status,style:const TextStyle(color:Colors.white70,fontSize:11))),
-      if(_tracker.running)TextButton(onPressed:_tracker.calibrate,child:const Text('Calibrate'))]),
-    if(_sensorCapabilities!=null)Padding(padding:const EdgeInsets.only(left:24,bottom:8),child:Text(_sensorCapabilities!.summary,style:const TextStyle(color:Colors.white54,fontSize:10))),
-    _slider('SURROUNDING DIM',_dim,'${(_dim*100).round()}%',0.15,0.82,(v)=>update(()=>_dim=v)),
-    _slider('FOCUS POSITION',_focusY,'${(_focusY*100).round()}%',0.08,0.92,(v)=>update(()=>_focusY=v)),
-    _slider('FOCUS HEIGHT',_focusHeight,'${(_focusHeight*100).round()}%',0.10,0.34,(v)=>update(()=>_focusHeight=v)),
-    Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>update(() {_focusY=0.46;_focusHeight=0.19;}),icon:const Icon(Icons.center_focus_strong_outlined),label:const Text('Reset focus band'))),
-  ]);
-  Widget _slider(String title,double value,String text,double min,double max,ValueChanged<double> change)=>Column(children:[
-    Row(children:[Text(title,style:const TextStyle(color:Colors.white70,fontSize:10,letterSpacing:1.1)),const Spacer(),Text(text,style:const TextStyle(color:Color(0xFFB8D8D0),fontSize:12))]),
-    Slider(value:value,onChanged:change,min:min,max:max,activeColor:const Color(0xFFB8D8D0),inactiveColor:Colors.white24)]);
-  void _drag(DragUpdateDetails d,double h)=>setState(()=>_focusY=(_focusY+d.delta.dy/h).clamp(0.08,0.92).toDouble());
-  Widget _page()=>LayoutBuilder(builder:(context,c){
-    final h=c.maxHeight,bh=h*_focusHeight,top=(h*_focusY-bh/2).clamp(0.0,h-bh).toDouble();
-    return Stack(clipBehavior:Clip.hardEdge,children:[
-      Positioned.fill(child:PdfViewPinch(controller:_controller)),
-      Positioned.fill(child:IgnorePointer(child:CustomPaint(painter:FocusShadePainter(top:top,bandHeight:bh,opacity:_dim)))),
-      Positioned(left:0,right:0,top:top,height:bh,child:GestureDetector(behavior:HitTestBehavior.translucent,onVerticalDragUpdate:(d)=>_drag(d,h),
-        child:Container(decoration:BoxDecoration(border:Border.symmetric(horizontal:BorderSide(color:const Color(0xFFB8D8D0).withValues(alpha:0.8),width:1)))))),
-      if(_cameraEnabled&&_tracker.camera!=null&&_tracker.camera!.value.isInitialized)
-        Positioned(right:12,top:12,width:104,height:138,child:ClipRRect(borderRadius:BorderRadius.circular(14),child:CameraPreview(_tracker.camera!))),
-      if(!_fullscreen)Positioned(left:14,top:14,child:Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:Colors.black.withValues(alpha:0.5),borderRadius:BorderRadius.circular(20)),
-        child:const Text('DRAG THE LIGHT BAND',style:TextStyle(color:Colors.white,fontSize:9,letterSpacing:1.1)))),
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
     ]);
-  });
-  Widget _round(IconData icon,String tip,VoidCallback action)=>Material(color:Colors.black.withValues(alpha:0.58),shape:const CircleBorder(),
-    child:IconButton(onPressed:action,tooltip:tip,icon:Icon(icon,color:Colors.white),constraints:const BoxConstraints.tightFor(width:46,height:46)));
+  }
+
+  void _fullscreenOptions() => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: const Color(0xFF20252A),
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('FULL SCREEN MODE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.fit_screen, color: Color(0xFFB8D8D0)),
+                title: const Text('Fullscreen · fit', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Keep current orientation', style: TextStyle(color: Colors.white60)),
+                onTap: () { Navigator.pop(ctx); _enterFullscreen(false); },
+              ),
+              ListTile(
+                leading: const Icon(Icons.screen_rotation, color: Color(0xFFB8D8D0)),
+                title: const Text('Fullscreen · landscape', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Rotate to landscape', style: TextStyle(color: Colors.white60)),
+                onTap: () { Navigator.pop(ctx); _enterFullscreen(true); },
+              ),
+            ],
+          ),
+        ),
+      );
+
+  void _showFocusControls() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF20252A),
+        builder: (ctx) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.48,
+          minChildSize: 0.20,
+          maxChildSize: 0.88,
+          builder: (context, scrollController) => SafeArea(
+            child: Column(
+              children: [
+                Container(
+                  width: 44,
+                  height: 5,
+                  margin: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(8)),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                    child: _controls((fn) => setState(fn)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _controls(void Function(VoidCallback) update) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_cameraEnabled)
+            Row(
+              children: [
+                const Icon(Icons.face_retouching_natural, size: 16, color: Color(0xFFB8D8D0)),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_tracker.status, style: const TextStyle(color: Colors.white70, fontSize: 11))),
+                if (_tracker.running) TextButton(onPressed: _tracker.calibrate, child: const Text('Calibrate')),
+              ],
+            ),
+          if (_sensorCapabilities != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 24, bottom: 8),
+              child: Text(_sensorCapabilities!.summary, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+            ),
+          _slider('SURROUNDING DIM', _dim, '${(_dim * 100).round()}%', 0.15, 0.82, (v) => update(() => _dim = v)),
+          _slider('FOCUS POSITION', _focusY, '${(_focusY * 100).round()}%', 0.08, 0.92, (v) => update(() => _focusY = v)),
+          _slider('FOCUS HEIGHT', _focusHeight, '${(_focusHeight * 100).round()}%', 0.10, 0.34, (v) => update(() => _focusHeight = v)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => update(() { _focusY = 0.46; _focusHeight = 0.19; }),
+              icon: const Icon(Icons.center_focus_strong_outlined),
+              label: const Text('Reset focus band'),
+            ),
+          ),
+        ],
+      );
+
+  Widget _slider(String title, double value, String text, double min, double max, ValueChanged<double> change) => Column(
+        children: [
+          Row(
+            children: [
+              Text(title, style: const TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.1)),
+              const Spacer(),
+              Text(text, style: const TextStyle(color: Color(0xFFB8D8D0), fontSize: 12)),
+            ],
+          ),
+          Slider(
+            value: value,
+            onChanged: change,
+            min: min,
+            max: max,
+            activeColor: const Color(0xFFB8D8D0),
+            inactiveColor: Colors.white24,
+          ),
+        ],
+      );
+
+  void _drag(DragUpdateDetails details, double height) => setState(
+        () => _focusY = (_focusY + details.delta.dy / height).clamp(0.08, 0.92).toDouble(),
+      );
+
+  Widget _page() => LayoutBuilder(
+        builder: (context, constraints) {
+          final height = constraints.maxHeight;
+          final bandHeight = height * _focusHeight;
+          final top = (height * _focusY - bandHeight / 2).clamp(0.0, height - bandHeight).toDouble();
+          return Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              Positioned.fill(child: PdfViewPinch(controller: _controller)),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: FocusShadePainter(top: top, bandHeight: bandHeight, opacity: _dim)),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: top,
+                height: bandHeight,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onVerticalDragUpdate: (details) => _drag(details, height),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border.symmetric(
+                        horizontal: BorderSide(color: const Color(0xFFB8D8D0).withValues(alpha: 0.8), width: 1),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_cameraEnabled && _tracker.camera != null && _tracker.camera!.value.isInitialized)
+                Positioned(
+                  right: 12,
+                  top: 12,
+                  width: 104,
+                  height: 138,
+                  child: ClipRRect(borderRadius: BorderRadius.circular(14), child: CameraPreview(_tracker.camera!)),
+                ),
+              if (!_fullscreen)
+                Positioned(
+                  left: 14,
+                  top: 14,
+                  child: Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(20)),
+                    child: const Text('DRAG THE LIGHT BAND', style: TextStyle(color: Colors.white, fontSize: 9, letterSpacing: 1.1)),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+
+  Widget _round(IconData icon, String tooltip, VoidCallback action) => Material(
+        color: Colors.black.withValues(alpha: 0.58),
+        shape: const CircleBorder(),
+        child: IconButton(
+          onPressed: action,
+          tooltip: tooltip,
+          icon: Icon(icon, color: Colors.white),
+          constraints: const BoxConstraints.tightFor(width: 46, height: 46),
+        ),
+      );
+
   @override
-  void dispose(){
+  void dispose() {
     _readingTimer?.cancel();
-    _tracker.removeListener(_onTrackerUpdate);_tracker.dispose();_controller.dispose();
+    _tracker.removeListener(_onTrackerUpdate);
+    _tracker.dispose();
+    _controller.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp,DeviceOrientation.landscapeLeft,DeviceOrientation.landscapeRight]);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
     super.dispose();
   }
-  @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xFF20252A),
-    // Keep the PDF view in one stable Stack during fullscreen transitions (iOS black-screen fix).
-    body:Stack(children:[
-      Positioned.fill(child:_page()),
-      if(!_fullscreen)Positioned(left:0,right:0,top:0,height:62,child:Material(color:const Color(0xFF20252A),child:SafeArea(bottom:false,child:Row(children:[
-        IconButton(onPressed:()=>Navigator.of(context).maybePop(),icon:const Icon(Icons.arrow_back,color:Colors.white)),
-        Expanded(child:Text(widget.path.split(Platform.pathSeparator).last,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:14))),
-        IconButton(onPressed:_fullscreenOptions,icon:const Icon(Icons.fullscreen,color:Colors.white)),
-        IconButton(onPressed:_toggleCamera,icon:Icon(_cameraEnabled?Icons.videocam:Icons.videocam_off,color:Colors.white)),
-        IconButton(onPressed:()=>setState(()=>_focusY=0.46),icon:const Icon(Icons.center_focus_strong_outlined,color:Colors.white)),
-      ])))),
-      if(_fullscreen)...[
-       Positioned(left:8,top:8,child:_round(Icons.arrow_back,'Back to reader',_exitFullscreen)),
-       Positioned(right:8,top:8,child:_round(Icons.fullscreen_exit,'Exit fullscreen',_exitFullscreen)),
-       Positioned(right:8,bottom:12,child:_round(Icons.tune,'Focus controls',_showFocusControls)),
-      ]else Positioned(left:0,right:0,bottom:0,child:SafeArea(top:false,child:Container(color:const Color(0xFF20252A),child:Column(mainAxisSize:MainAxisSize.min,children:[
-       GestureDetector(onTap:_showFocusControls,child:Padding(padding:const EdgeInsets.only(top:8,bottom:2),child:Column(children:[
-        Container(width:42,height:5,decoration:BoxDecoration(color:Colors.white38,borderRadius:BorderRadius.circular(8))),
-        const SizedBox(height:5),const Text('SWIPE UP FOR CONTROLS  •  SWIPE DOWN TO CLOSE',style:TextStyle(color:Colors.white54,fontSize:9,letterSpacing:1)),
-       ]))),
-       ConstrainedBox(constraints:BoxConstraints(maxHeight:MediaQuery.of(context).size.height*0.38),child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(22,8,22,12),child:_controls((fn)=>setState(fn)))),
-      ])))),
-    ]));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF20252A),
+        body: Stack(
+          children: [
+            Positioned.fill(child: _page()),
+            if (!_fullscreen)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: 62,
+                child: Material(
+                  color: const Color(0xFF20252A),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        ),
+                        Expanded(
+                          child: Text(
+                            p.basename(widget.path),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'OCR scanned pages',
+                          onPressed: _runOcr,
+                          icon: const Icon(Icons.document_scanner_outlined, color: Color(0xFFB8D8D0)),
+                        ),
+                        IconButton(
+                          tooltip: 'Share or save a copy',
+                          onPressed: _shareFile,
+                          icon: const Icon(Icons.ios_share_rounded, color: Colors.white),
+                        ),
+                        IconButton(
+                          onPressed: _fullscreenOptions,
+                          icon: const Icon(Icons.fullscreen, color: Colors.white),
+                        ),
+                        IconButton(
+                          onPressed: _toggleCamera,
+                          icon: Icon(_cameraEnabled ? Icons.videocam : Icons.videocam_off, color: Colors.white),
+                        ),
+                        IconButton(
+                          onPressed: () => setState(() => _focusY = 0.46),
+                          icon: const Icon(Icons.center_focus_strong_outlined, color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (_fullscreen) ...[
+              Positioned(left: 8, top: 8, child: _round(Icons.arrow_back, 'Back to reader', _exitFullscreen)),
+              Positioned(right: 8, top: 8, child: _round(Icons.fullscreen_exit, 'Exit fullscreen', _exitFullscreen)),
+              Positioned(right: 8, bottom: 12, child: _round(Icons.tune, 'Focus controls', _showFocusControls)),
+            ] else
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Container(
+                    color: const Color(0xFF20252A),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          onTap: _showFocusControls,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 2),
+                            child: Column(
+                              children: [
+                                Container(width: 42, height: 5, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(8))),
+                                const SizedBox(height: 5),
+                                const Text('SWIPE UP FOR CONTROLS  •  SWIPE DOWN TO CLOSE', style: TextStyle(color: Colors.white54, fontSize: 9, letterSpacing: 1)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.38),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+                            child: _controls((fn) => setState(fn)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+class TextDocumentReaderPage extends StatefulWidget {
+  const TextDocumentReaderPage({super.key, required this.path, required this.secondsPerLine});
+  final String path;
+  final int secondsPerLine;
+
+  @override
+  State<TextDocumentReaderPage> createState() => _TextDocumentReaderPageState();
+}
+
+class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
+  late final Future<String> _document;
+  double _fontSize = 18, _dim = 0.16, _focusY = 0.44, _focusHeight = 0.20;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _document = DocumentService.extractText(widget.path);
+    _timer = Timer.periodic(Duration(seconds: widget.secondsPerLine), (_) {
+      if (!mounted) return;
+      setState(() => _focusY = _focusY > 0.84 ? 0.16 : (_focusY + 0.012));
+    });
+  }
+
+  Future<void> _shareFile() async {
+    await Share.shareXFiles([XFile(widget.path)], subject: p.basename(widget.path));
+  }
+
+  void _showControls() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: const Color(0xFF20252A),
+        builder: (ctx) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.46,
+          minChildSize: 0.22,
+          maxChildSize: 0.86,
+          builder: (context, scrollController) => SafeArea(
+            child: ListView(
+              controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+              children: [
+                Center(child: Container(width: 42, height: 5, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(8)))),
+                const SizedBox(height: 18),
+                _controlSlider('SURROUNDING DIM', _dim, 0, 0.60, (value) => setState(() => _dim = value)),
+                _controlSlider('FOCUS POSITION', _focusY, 0.08, 0.92, (value) => setState(() => _focusY = value)),
+                _controlSlider('FOCUS HEIGHT', _focusHeight, 0.10, 0.36, (value) => setState(() => _focusHeight = value)),
+                _controlSlider('TEXT SIZE', _fontSize, 14, 30, (value) => setState(() => _fontSize = value), suffix: ' px'),
+                TextButton.icon(
+                  onPressed: () => setState(() { _dim = 0.16; _focusY = 0.44; _focusHeight = 0.20; _fontSize = 18; }),
+                  icon: const Icon(Icons.restart_alt),
+                  label: const Text('Reset reading controls'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _controlSlider(String title, double value, double min, double max, ValueChanged<double> onChanged, {String suffix = '%'}) => Column(
+        children: [
+          Row(
+            children: [
+              Text(title, style: const TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1)),
+              const Spacer(),
+              Text('${value.round()}$suffix', style: const TextStyle(color: Color(0xFFB8D8D0))),
+            ],
+          ),
+          Slider(value: value, min: min, max: max, onChanged: onChanged, activeColor: const Color(0xFFB8D8D0), inactiveColor: Colors.white24),
+        ],
+      );
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: Text(p.basename(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+          actions: [
+            IconButton(tooltip: 'Share or save a copy', onPressed: _shareFile, icon: const Icon(Icons.ios_share_rounded)),
+            IconButton(tooltip: 'Reading controls', onPressed: _showControls, icon: const Icon(Icons.tune_rounded)),
+          ],
+        ),
+        body: FutureBuilder<String>(
+          future: _document,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Could not read this document.\n${snapshot.error}', textAlign: TextAlign.center),
+                ),
+              );
+            }
+            final text = snapshot.data ?? '';
+            if (text.trim().isEmpty) return const Center(child: Text('This document contains no extractable text.'));
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final bandHeight = constraints.maxHeight * _focusHeight;
+                final top = (constraints.maxHeight * _focusY - bandHeight / 2)
+                    .clamp(0.0, constraints.maxHeight - bandHeight).toDouble();
+                final rtl = RegExp(r'[\u0600-\u06FF]').hasMatch(text);
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Container(
+                        color: const Color(0xFFFFFEFB),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(26, 30, 26, 54),
+                          child: SelectableText(
+                            text,
+                            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                            style: TextStyle(fontSize: _fontSize, height: 1.72, color: const Color(0xFF29332F)),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: IgnorePointer(child: CustomPaint(
+                        painter: FocusShadePainter(top: top, bandHeight: bandHeight, opacity: _dim),
+                      )),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: top,
+                      height: bandHeight,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onVerticalDragUpdate: (details) => setState(
+                          () => _focusY = (_focusY + details.delta.dy / constraints.maxHeight).clamp(0.08, 0.92).toDouble(),
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            border: Border.symmetric(
+                              horizontal: BorderSide(color: _accent.withValues(alpha: 0.55), width: 1),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Material(
+            color: _ink,
+            child: InkWell(
+              onTap: _showControls,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.tune_rounded, size: 16, color: Color(0xFFC8E0D4)),
+                    SizedBox(width: 8),
+                    Text('READING CONTROLS', style: TextStyle(color: Colors.white, letterSpacing: 1.2, fontSize: 10)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class ImageOcrPage extends StatefulWidget {
+  const ImageOcrPage({super.key, required this.path});
+  final String path;
+
+  @override
+  State<ImageOcrPage> createState() => _ImageOcrPageState();
+}
+
+class _ImageOcrPageState extends State<ImageOcrPage> {
+  bool _running = false;
+  String? _text;
+  String? _error;
+
+  Future<void> _recognize() async {
+    setState(() { _running = true; _error = null; });
+    try {
+      final text = await OcrService.recognizeImage(widget.path);
+      if (mounted) setState(() => _text = text);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(p.basename(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        body: Column(
+          children: [
+            Expanded(
+              flex: 3,
+              child: InteractiveViewer(
+                child: Center(child: Image.file(File(widget.path), fit: BoxFit.contain)),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                ),
+                child: _running
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Text('OCR error: $_error')
+                        : _text == null
+                            ? Center(
+                                child: FilledButton.icon(
+                                  onPressed: _recognize,
+                                  icon: const Icon(Icons.document_scanner_outlined),
+                                  label: const Text('Recognize text in image'),
+                                ),
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text('Recognized text', style: TextStyle(fontWeight: FontWeight.w700)),
+                                      const Spacer(),
+                                      IconButton(
+                                        tooltip: 'Copy text',
+                                        onPressed: () async {
+                                          await Clipboard.setData(ClipboardData(text: _text!));
+                                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OCR text copied.')));
+                                        },
+                                        icon: const Icon(Icons.copy_rounded),
+                                      ),
+                                      IconButton(onPressed: _recognize, icon: const Icon(Icons.refresh_rounded)),
+                                    ],
+                                  ),
+                                  Expanded(child: SingleChildScrollView(child: SelectableText(_text!.isEmpty ? 'No text was detected.' : _text!))),
+                                ],
+                              ),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class FocusShadePainter extends CustomPainter {
