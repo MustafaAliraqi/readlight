@@ -592,7 +592,7 @@ class _ReaderPageState extends State<ReaderPage> {
         await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Recognized text'),
+            title: const Text('Recognized text · Latin OCR'),
             content: SizedBox(
               width: double.maxFinite,
               height: MediaQuery.of(context).size.height * 0.58,
@@ -1183,7 +1183,7 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
                                 children: [
                                   Row(
                                     children: [
-                                      const Text('Recognized text', style: TextStyle(fontWeight: FontWeight.w700)),
+                                      const Text('Recognized text · Latin OCR', style: TextStyle(fontWeight: FontWeight.w700)),
                                       const Spacer(),
                                       IconButton(
                                         tooltip: 'Copy text',
