@@ -48,6 +48,30 @@ jobs:
       - name: Verify native sensor bridge survived generation
         run: grep -q 'com.mustafa.readlight/sensors' android/app/src/main/kotlin/com/mustafa/readlight/readlight/MainActivity.kt
       - run: flutter pub get
+      - name: Add ML Kit recognizer artifacts required by R8
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          gradle = next((p for p in candidates if p.exists()), None)
+          if gradle is None:
+              raise SystemExit('Generated Android app Gradle file not found')
+          content = gradle.read_text()
+          artifacts = [
+              'com.google.mlkit:text-recognition-chinese:16.0.1',
+              'com.google.mlkit:text-recognition-devanagari:16.0.1',
+              'com.google.mlkit:text-recognition-japanese:16.0.1',
+              'com.google.mlkit:text-recognition-korean:16.0.1',
+          ]
+          missing = [a for a in artifacts if a not in content]
+          if missing:
+              if gradle.suffix == '.kts':
+                  block = '\ndependencies {\n' + ''.join(f'    implementation("{a}")\n' for a in missing) + '}\n'
+              else:
+                  block = '\ndependencies {\n' + ''.join(f"    implementation '{a}'\n" for a in missing) + '}\n'
+              gradle.write_text(content + block)
+          print('Configured ML Kit artifacts in', gradle)
+          PY
       - name: Patch missing CameraX compile dependency
         run: |
           python3 - <<'PY'
@@ -67,7 +91,7 @@ jobs:
           PY
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --release --build-name=0.3.2 --build-number=5
+      - run: flutter build apk --release --build-name=0.4.0 --build-number=6
       - uses: actions/upload-artifact@v4
         with:
           name: readlight-android-apk
@@ -96,7 +120,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build ios --release --no-codesign --build-name=0.3.2 --build-number=5
+      - run: flutter build ios --release --no-codesign --build-name=0.4.0 --build-number=6
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
@@ -125,8 +149,8 @@ jobs:
       - name: Publish Readlight release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.2
-          name: Readlight v0.3.2 — Adaptive Focus Reader
+          tag_name: v0.4.0
+          name: Readlight v0.4.0 — Documents, Downloads and OCR
           draft: false
           prerelease: false
           overwrite_files: true
@@ -134,7 +158,7 @@ jobs:
             release-assets/app-release.apk
             release-assets/Readlight-unsigned.ipa
           body: |
-            Readlight 0.3.2.
+            Readlight 0.4.0.\n\n- Import PDF, EPUB, DOCX, ODT, PPTX, XLSX, text formats, and images.\n- Download direct HTTPS document links (up to 150 MB) into the on-device library.\n- On-device Latin-script OCR for scanned PDFs and images.\n- Redesigned document library and text reader with adjustable focus controls.
 
             - Android: release APK for direct installation.
             - iOS: unsigned IPA; signing and a provisioning profile are required before installation.
