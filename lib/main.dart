@@ -595,8 +595,21 @@ class _ReaderPageState extends State<ReaderPage> {
             title: const Text('Recognized text · Latin OCR'),
             content: SizedBox(
               width: double.maxFinite,
-              height: MediaQuery.of(context).size.height * 0.58,
-              child: SingleChildScrollView(child: SelectableText(text)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Latin-script OCR only. Arabic OCR is not included in this build.',
+                    style: TextStyle(color: _muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.52,
+                    child: SingleChildScrollView(child: SelectableText(text)),
+                  ),
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -1171,12 +1184,21 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
                     : _error != null
                         ? Text('OCR error: $_error')
                         : _text == null
-                            ? Center(
-                                child: FilledButton.icon(
-                                  onPressed: _recognize,
-                                  icon: const Icon(Icons.document_scanner_outlined),
-                                  label: const Text('Recognize text in image'),
-                                ),
+                            ? Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Text(
+                                    'Latin-script OCR only. Arabic OCR is not included yet.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: _muted, fontSize: 11),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  FilledButton.icon(
+                                    onPressed: _recognize,
+                                    icon: const Icon(Icons.document_scanner_outlined),
+                                    label: const Text('Recognize text in image'),
+                                  ),
+                                ],
                               )
                             : Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
