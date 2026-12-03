@@ -296,7 +296,7 @@ class DocumentService {
       final id = itemRef.getAttribute('idref');
       final href = id == null ? null : manifest[id];
       if (href == null) continue;
-      final chapterPath = p.posix.normalize(p.posix.join(packageDirectory, Uri.decodeComponent(href)));
+      final chapterPath = p.posix.normalize(p.posix.join(packageDirectory, Uri.decodeComponent(href.split('#').first.split('?').first)));
       final source = utf8.decode(_zipBytes(archive, chapterPath), allowMalformed: true);
       final text = _htmlToText(source);
       if (text.isNotEmpty) chapters.add(text);
