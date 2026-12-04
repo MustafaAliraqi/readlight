@@ -21,7 +21,7 @@ Readlight 0.4.1 — reliability and performance fixes.
 **Reading**
 - Readlight remembers where you stopped, and keeps the screen on while you read.
 - Text direction is detected per paragraph.
-- The recent list is stored by file name instead of absolute path (iOS can change the path after an app update).
+- Recent files are found again by file name if iOS changes the app's storage path after an update.
 
 **Builds**
 - Releases can be signed with a fixed key, so updates install over older copies (see docs/RELEASE_SIGNING.md).

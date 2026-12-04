@@ -74,10 +74,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Recent documents are stored as file names inside the library folder, not
-  // absolute paths: on iOS the app container path can change after an update.
-  static const _recentKey = 'readlight_recent_files';
-  static const _legacyRecentKey = 'readlight_recent_pdf_paths';
+  static const _recentKey = 'readlight_recent_pdf_paths';
   List<String> _recent = [];
   bool _loading = true;
 
@@ -87,49 +84,47 @@ class _HomePageState extends State<HomePage> {
     _loadRecent();
   }
 
+  Future<Directory?> _libraryOrNull() async {
+    try {
+      return await DocumentService.libraryDirectory();
+    } catch (_) {
+      return null; // Storage unavailable: leave the saved list untouched.
+    }
+  }
+
   Future<void> _loadRecent() async {
     final prefs = await SharedPreferences.getInstance();
-    Directory? folder;
-    try {
-      folder = await DocumentService.libraryDirectory();
-    } catch (_) {
-      folder = null; // Storage unavailable: show an empty list, keep what is saved.
-    }
-    if (folder == null) {
-      if (!mounted) return;
-      setState(() {
-        _recent = [];
-        _loading = false;
-      });
-      return;
-    }
-    final names = <String>[...(prefs.getStringList(_recentKey) ?? const <String>[])];
-    final legacy = prefs.getStringList(_legacyRecentKey);
-    if (legacy != null) {
-      for (final oldPath in legacy) {
-        final name = p.basename(oldPath);
-        if (!names.contains(name)) names.add(name);
-      }
-      await prefs.remove(_legacyRecentKey);
-    }
+    final stored = prefs.getStringList(_recentKey) ?? <String>[];
     final valid = <String>[];
-    for (final name in names) {
-      final fullPath = p.join(folder.path, name);
-      if (File(fullPath).existsSync()) valid.add(fullPath);
+    Directory? library;
+    for (final path in stored) {
+      if (File(path).existsSync()) {
+        valid.add(path);
+        continue;
+      }
+      // On iOS the app container path can change after an update, which
+      // invalidates saved absolute paths. Look for the same file name in the
+      // current library folder (only needed in that case).
+      library ??= await _libraryOrNull();
+      if (library == null) continue;
+      final relocated = p.join(library.path, p.basename(path));
+      if (File(relocated).existsSync() && !valid.contains(relocated)) {
+        valid.add(relocated);
+      }
     }
     if (!mounted) return;
     setState(() {
       _recent = valid;
       _loading = false;
     });
-    if (valid.length != names.length || legacy != null) {
+    if (valid.join('\n') != stored.join('\n')) {
       await _persistRecent(prefs);
     }
   }
 
   Future<void> _persistRecent([SharedPreferences? preferences]) async {
     final prefs = preferences ?? await SharedPreferences.getInstance();
-    await prefs.setStringList(_recentKey, _recent.map(p.basename).toList());
+    await prefs.setStringList(_recentKey, _recent);
   }
 
   Future<void> _remember(String path) async {
