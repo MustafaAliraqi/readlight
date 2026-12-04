@@ -18,6 +18,12 @@ import ARKit
         binaryMessenger: controller.binaryMessenger
       )
       channel.setMethodCallHandler { call, result in
+        if call.method == "keepScreenOn" {
+          let enabled = (call.arguments as? Bool) ?? false
+          UIApplication.shared.isIdleTimerDisabled = enabled
+          result(nil)
+          return
+        }
         guard call.method == "getCapabilities" else {
           result(FlutterMethodNotImplemented)
           return

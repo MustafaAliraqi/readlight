@@ -13,6 +13,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'README.md'
+      - '.github/release-notes.md'
       - '.github/workflows/build-mobile.yml'
   push:
     branches: [main, master]
@@ -25,6 +26,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'README.md'
+      - '.github/release-notes.md'
       - '.github/workflows/build-mobile.yml'
 
 permissions:
@@ -46,31 +48,132 @@ jobs:
       - name: Generate platform scaffolding
         run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
       - name: Verify native sensor bridge survived generation
-        run: grep -q 'com.mustafa.readlight/sensors' android/app/src/main/kotlin/com/mustafa/readlight/readlight/MainActivity.kt
+        run: |
+          grep -q 'com.mustafa.readlight/sensors' android/app/src/main/kotlin/com/mustafa/readlight/readlight/MainActivity.kt
+          grep -q 'keepScreenOn' android/app/src/main/kotlin/com/mustafa/readlight/readlight/MainActivity.kt
+      - name: Detect committed pubspec.lock
+        id: lock
+        run: |
+          if git ls-files --error-unmatch pubspec.lock >/dev/null 2>&1; then
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "committed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::pubspec.lock is not committed, so dependency versions can drift between builds. Download the 'pubspec-lock' artifact from this run and commit it."
+          fi
       - run: flutter pub get
-      - name: Add ML Kit recognizer artifacts required by R8
+      - name: Configure R8 rules and release signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           python3 - <<'PY'
+          import base64
+          import os
+          import re
           from pathlib import Path
+
           candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
           gradle = next((p for p in candidates if p.exists()), None)
           if gradle is None:
               raise SystemExit('Generated Android app Gradle file not found')
+          kts = gradle.suffix == '.kts'
           content = gradle.read_text()
-          artifacts = [
-              'com.google.mlkit:text-recognition-chinese:16.0.1',
-              'com.google.mlkit:text-recognition-devanagari:16.0.1',
-              'com.google.mlkit:text-recognition-japanese:16.0.1',
-              'com.google.mlkit:text-recognition-korean:16.0.1',
-          ]
-          missing = [a for a in artifacts if a not in content]
-          if missing:
-              if gradle.suffix == '.kts':
-                  block = '\ndependencies {\n' + ''.join(f'    implementation("{a}")\n' for a in missing) + '}\n'
+
+          # 1) R8: ignore the optional ML Kit language recognizers instead of
+          #    bundling four extra language models (see android/app/proguard-rules.pro).
+          if not Path('android/app/proguard-rules.pro').exists():
+              raise SystemExit('android/app/proguard-rules.pro is missing')
+          if kts:
+              rules = 'proguardFiles("proguard-rules.pro")'
+          else:
+              rules = "proguardFiles 'proguard-rules.pro'"
+          release_block = re.compile(r'(buildTypes\s*\{\s*release\s*\{)')
+          if release_block.search(content):
+              content = release_block.sub(lambda m: m.group(1) + '\n            ' + rules, content, count=1)
+              print('Added R8 rules file to the release build type')
+          else:
+              print('::warning::Could not find the release build type; falling back to bundling the ML Kit recognizer artifacts')
+              artifacts = [
+                  'com.google.mlkit:text-recognition-chinese:16.0.1',
+                  'com.google.mlkit:text-recognition-devanagari:16.0.1',
+                  'com.google.mlkit:text-recognition-japanese:16.0.1',
+                  'com.google.mlkit:text-recognition-korean:16.0.1',
+              ]
+              if kts:
+                  content += '\ndependencies {\n' + ''.join(f'    implementation("{a}")\n' for a in artifacts) + '}\n'
               else:
-                  block = '\ndependencies {\n' + ''.join(f"    implementation '{a}'\n" for a in missing) + '}\n'
-              gradle.write_text(content + block)
-          print('Configured ML Kit artifacts in', gradle)
+                  content += '\ndependencies {\n' + ''.join(f"    implementation '{a}'\n" for a in artifacts) + '}\n'
+
+          # 2) Stable release signing. Without a fixed key every CI run signs
+          #    with a new throwaway debug key, and Android refuses to install an
+          #    update over a copy signed with a different key.
+          encoded = os.environ.get('SIGNING_KEYSTORE_BASE64', '').strip()
+          if encoded:
+              keystore = Path('android/app/upload-keystore.jks').resolve()
+              keystore.write_bytes(base64.b64decode(encoded))
+
+              def prop(value):
+                  return value.replace('\\', '\\\\')
+
+              Path('android/key.properties').write_text(
+                  'storePassword=' + prop(os.environ['SIGNING_STORE_PASSWORD']) + '\n'
+                  'keyPassword=' + prop(os.environ['SIGNING_KEY_PASSWORD']) + '\n'
+                  'keyAlias=' + prop(os.environ['SIGNING_KEY_ALIAS']) + '\n'
+                  'storeFile=' + prop(str(keystore)) + '\n'
+              )
+              if kts:
+                  loader = (
+                      'val keystoreProperties = Properties()\n'
+                      'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+                      'if (keystorePropertiesFile.exists()) {\n'
+                      '    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }\n'
+                      '}\n\n'
+                  )
+                  signing = (
+                      '    signingConfigs {\n'
+                      '        create("release") {\n'
+                      '            keyAlias = keystoreProperties["keyAlias"] as String\n'
+                      '            keyPassword = keystoreProperties["keyPassword"] as String\n'
+                      '            storeFile = file(keystoreProperties["storeFile"] as String)\n'
+                      '            storePassword = keystoreProperties["storePassword"] as String\n'
+                      '        }\n'
+                      '    }\n'
+                  )
+                  old_signing = 'signingConfig = signingConfigs.getByName("debug")'
+                  new_signing = 'signingConfig = signingConfigs.getByName("release")'
+                  content = 'import java.io.FileInputStream\nimport java.util.Properties\n\n' + content
+              else:
+                  loader = (
+                      'def keystoreProperties = new Properties()\n'
+                      "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                      'if (keystorePropertiesFile.exists()) {\n'
+                      '    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n'
+                      '}\n\n'
+                  )
+                  signing = (
+                      '    signingConfigs {\n'
+                      '        release {\n'
+                      "            keyAlias keystoreProperties['keyAlias']\n"
+                      "            keyPassword keystoreProperties['keyPassword']\n"
+                      "            storeFile file(keystoreProperties['storeFile'])\n"
+                      "            storePassword keystoreProperties['storePassword']\n"
+                      '        }\n'
+                      '    }\n'
+                  )
+                  old_signing = 'signingConfig signingConfigs.debug'
+                  new_signing = 'signingConfig signingConfigs.release'
+              android_block = re.compile(r'^android\s*\{', re.M)
+              if not android_block.search(content) or old_signing not in content:
+                  raise SystemExit('Could not apply release signing to ' + str(gradle) + '; refusing to ship a debug-signed APK')
+              content = android_block.sub(lambda m: loader + m.group(0) + '\n' + signing, content, count=1)
+              content = content.replace(old_signing, new_signing, 1)
+              print('Release signing configured from repository secrets')
+          else:
+              print('::warning::ANDROID_KEYSTORE_BASE64 is not set. The APK is signed with a temporary debug key and cannot be installed over a previous build. See docs/RELEASE_SIGNING.md.')
+
+          gradle.write_text(content)
           PY
       - name: Patch missing CameraX compile dependency
         run: |
@@ -91,12 +194,19 @@ jobs:
           PY
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --release --build-name=0.4.0 --build-number=6
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: readlight-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 30
+      - name: Upload generated pubspec.lock
+        if: steps.lock.outputs.committed == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubspec-lock
+          path: pubspec.lock
           retention-days: 30
 
   ios:
@@ -110,7 +220,9 @@ jobs:
       - name: Generate platform scaffolding
         run: flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
       - name: Verify native sensor bridge survived generation
-        run: grep -q 'com.mustafa.readlight/sensors' ios/Runner/AppDelegate.swift
+        run: |
+          grep -q 'com.mustafa.readlight/sensors' ios/Runner/AppDelegate.swift
+          grep -q 'keepScreenOn' ios/Runner/AppDelegate.swift
       - name: Configure iOS permissions and deployment target
         run: |
           sed -i '' "s/^# platform :ios, .*/platform :ios, '15.5'/" ios/Podfile
@@ -120,7 +232,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build ios --release --no-codesign --build-name=0.4.0 --build-number=6
+      - run: flutter build ios --release --no-codesign
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
@@ -138,6 +250,13 @@ jobs:
     needs: [android, ios]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Read the version from pubspec.yaml
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -n 1)
+          test -n "$VERSION"
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: readlight-android-apk
@@ -149,20 +268,13 @@ jobs:
       - name: Publish Readlight release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.0
-          name: Readlight v0.4.0 — Documents, Downloads and OCR
+          tag_name: v${{ steps.version.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: Readlight v${{ steps.version.outputs.name }}
           draft: false
           prerelease: false
           overwrite_files: true
+          body_path: .github/release-notes.md
           files: |
             release-assets/app-release.apk
             release-assets/Readlight-unsigned.ipa
-          body: |
-            Readlight 0.4.0.\n\n- Import PDF, EPUB, DOCX, ODT, PPTX, XLSX, text formats, and images.\n- Download direct HTTPS document links (up to 150 MB) into the on-device library.\n- On-device Latin-script OCR for scanned PDFs and images.\n- Redesigned document library and text reader with adjustable focus controls.
-
-            - Android: release APK for direct installation.
-            - iOS: unsigned IPA; signing and a provisioning profile are required before installation.
-            - PDF reading, adjustable focus band, dimming controls, and optional camera-assisted head-pose estimation.
-            - iOS ARKit/TrueDepth and Android front-depth checks report hardware capability only; live 3D eye/depth streams are not connected.
-            - Camera assistance is experimental and is not precise pupil or screen-gaze tracking.
-            - Automated analysis, tests, and platform compilation passed in CI. Physical-device camera validation remains outstanding.

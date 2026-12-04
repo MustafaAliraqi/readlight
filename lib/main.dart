@@ -6,14 +6,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'document_service.dart';
 import 'ocr_service.dart';
+import 'reading_progress.dart';
 import 'reading_tracker.dart';
+import 'screen_awake.dart';
 import 'sensor_capabilities.dart';
 
 void main() => runApp(const ReadlightApp());
@@ -73,7 +74,10 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  static const _recentKey = 'readlight_recent_pdf_paths';
+  // Recent documents are stored as file names inside the library folder, not
+  // absolute paths: on iOS the app container path can change after an update.
+  static const _recentKey = 'readlight_recent_files';
+  static const _legacyRecentKey = 'readlight_recent_pdf_paths';
   List<String> _recent = [];
   bool _loading = true;
 
@@ -83,45 +87,54 @@ class _HomePageState extends State<HomePage> {
     _loadRecent();
   }
 
-  Future<Directory> _libraryDirectory() async {
-    final documents = await getApplicationDocumentsDirectory();
-    final directory = Directory(p.join(documents.path, 'Readlight'));
-    await directory.create(recursive: true);
-    return directory;
-  }
-
-  Future<String> _copyIntoApp(String source) async {
-    final folder = await _libraryDirectory();
-    final normalizedSource = p.normalize(source);
-    if (normalizedSource.startsWith('${p.normalize(folder.path)}${p.separator}')) {
-      return source;
-    }
-    final safeName = p.basename(source).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final target = File(p.join(
-      folder.path,
-      '${DateTime.now().millisecondsSinceEpoch}_$safeName',
-    ));
-    return (await File(source).copy(target.path)).path;
-  }
-
   Future<void> _loadRecent() async {
     final prefs = await SharedPreferences.getInstance();
-    final paths = prefs.getStringList(_recentKey) ?? [];
-    final valid = paths.where((path) => File(path).existsSync()).toList();
+    Directory? folder;
+    try {
+      folder = await DocumentService.libraryDirectory();
+    } catch (_) {
+      folder = null; // Storage unavailable: show an empty list, keep what is saved.
+    }
+    if (folder == null) {
+      if (!mounted) return;
+      setState(() {
+        _recent = [];
+        _loading = false;
+      });
+      return;
+    }
+    final names = <String>[...(prefs.getStringList(_recentKey) ?? const <String>[])];
+    final legacy = prefs.getStringList(_legacyRecentKey);
+    if (legacy != null) {
+      for (final oldPath in legacy) {
+        final name = p.basename(oldPath);
+        if (!names.contains(name)) names.add(name);
+      }
+      await prefs.remove(_legacyRecentKey);
+    }
+    final valid = <String>[];
+    for (final name in names) {
+      final fullPath = p.join(folder.path, name);
+      if (File(fullPath).existsSync()) valid.add(fullPath);
+    }
     if (!mounted) return;
     setState(() {
       _recent = valid;
       _loading = false;
     });
-    if (valid.length != paths.length) {
-      await prefs.setStringList(_recentKey, valid);
+    if (valid.length != names.length || legacy != null) {
+      await _persistRecent(prefs);
     }
+  }
+
+  Future<void> _persistRecent([SharedPreferences? preferences]) async {
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    await prefs.setStringList(_recentKey, _recent.map(p.basename).toList());
   }
 
   Future<void> _remember(String path) async {
     _recent = [path, ..._recent.where((item) => item != path)].take(30).toList();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_recentKey, _recent);
+    await _persistRecent();
     if (mounted) setState(() {});
   }
 
@@ -175,8 +188,12 @@ class _HomePageState extends State<HomePage> {
     if (!mounted || pace == null) return;
     await _remember(path);
     if (!mounted) return;
+    final saved = await ReadingProgress.load(path);
+    if (!mounted) return;
+    var startPage = saved == null ? 1 : saved.round();
+    if (startPage < 1) startPage = 1;
     final page = extension == 'pdf'
-        ? ReaderPage(path: path, secondsPerLine: pace)
+        ? ReaderPage(path: path, secondsPerLine: pace, initialPage: startPage)
         : TextDocumentReaderPage(path: path, secondsPerLine: pace);
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
@@ -194,7 +211,7 @@ class _HomePageState extends State<HomePage> {
         _showMessage('The selected file could not be accessed.');
         return;
       }
-      await _openPath(await _copyIntoApp(path));
+      await _openPath(await DocumentService.importIntoLibrary(path));
     } catch (error) {
       _showMessage('Could not open this file: $error');
     }
@@ -244,6 +261,7 @@ class _HomePageState extends State<HomePage> {
     if (!mounted || url == null || url.isEmpty) return;
 
     final progress = ValueNotifier<double?>(null);
+    final cancelToken = DownloadCancelToken();
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -260,6 +278,12 @@ class _HomePageState extends State<HomePage> {
               Text(value == null ? 'Connecting…' : '${(value * 100).round()}%'),
             ],
           ),
+          actions: [
+            TextButton(
+              onPressed: cancelToken.cancel,
+              child: const Text('Cancel'),
+            ),
+          ],
         ),
       ),
     );
@@ -267,6 +291,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final file = await DocumentService.downloadToLibrary(
         url,
+        cancelToken: cancelToken,
         onProgress: (received, total) {
           if (total > 0) progress.value = (received / total).clamp(0, 1);
         },
@@ -276,6 +301,11 @@ class _HomePageState extends State<HomePage> {
       await _remember(file.path);
       _showMessage('Saved to your Readlight library.');
       await _openPath(file.path);
+    } on DownloadCancelled {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        _showMessage('Download cancelled.');
+      }
     } catch (error) {
       if (mounted) {
         Navigator.of(context, rootNavigator: true).pop();
@@ -288,8 +318,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _removeRecent(String path) async {
     _recent.remove(path);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_recentKey, _recent);
+    await _persistRecent();
     if (mounted) setState(() {});
   }
 
@@ -491,6 +520,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final file = File(path);
       if (await file.exists()) await file.delete();
+      await ReadingProgress.clear(path);
       await _removeRecent(path);
       _showMessage('Local copy deleted.');
     } catch (error) {
@@ -500,14 +530,20 @@ class _HomePageState extends State<HomePage> {
 }
 
 class ReaderPage extends StatefulWidget {
-  const ReaderPage({super.key, required this.path, required this.secondsPerLine});
+  const ReaderPage({
+    super.key,
+    required this.path,
+    required this.secondsPerLine,
+    this.initialPage = 1,
+  });
   final String path;
   final int secondsPerLine;
+  final int initialPage;
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> {
+class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late final PdfControllerPinch _controller;
   double _dim = 0.58, _focusY = 0.46, _focusHeight = 0.19;
   final ReadingTracker _tracker = ReadingTracker();
@@ -518,7 +554,12 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void initState() {
     super.initState();
-    _controller = PdfControllerPinch(document: PdfDocument.openFile(widget.path));
+    _controller = PdfControllerPinch(
+      document: PdfDocument.openFile(widget.path),
+      initialPage: widget.initialPage,
+    );
+    WidgetsBinding.instance.addObserver(this);
+    ScreenAwake.set(true);
     _tracker.addListener(_onTrackerUpdate);
     _readingTimer = Timer.periodic(Duration(seconds: widget.secondsPerLine), (_) => _advanceReadingLine());
     SensorCapabilities.detect().then((value) {
@@ -530,8 +571,25 @@ class _ReaderPageState extends State<ReaderPage> {
     if (mounted && _cameraEnabled && _tracker.calibrated) setState(() => _focusY = _tracker.focusY);
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _saveProgress();
+  }
+
+  /// Remembers the current page so the document reopens where it was left.
+  void _saveProgress() {
+    try {
+      final dynamic page = _controller.page;
+      if (page is int) unawaited(ReadingProgress.save(widget.path, page.toDouble()));
+    } catch (_) {
+      // The document may not be loaded yet; there is nothing to save then.
+      return;
+    }
+  }
+
   void _advanceReadingLine() {
     if (!mounted) return;
+    _saveProgress();
     if (_focusY >= 0.88) {
       _controller.nextPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
       setState(() => _focusY = 0.12);
@@ -560,6 +618,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _runOcr() async {
     final progress = ValueNotifier<String>('Preparing document…');
+    final cancelToken = OcrCancelToken();
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -576,13 +635,25 @@ class _ReaderPageState extends State<ReaderPage> {
               Text(value, style: const TextStyle(color: _muted, fontSize: 12)),
             ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                cancelToken.cancel();
+                progress.value = 'Cancelling after this page…';
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
         ),
       ),
     );
     try {
       final text = await OcrService.recognizePdf(
         widget.path,
-        onProgress: (completed, total) => progress.value = 'Page $completed of $total',
+        cancelToken: cancelToken,
+        onProgress: (completed, total) {
+          if (!cancelToken.isCancelled) progress.value = 'Page $completed of $total';
+        },
       );
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
@@ -624,6 +695,11 @@ class _ReaderPageState extends State<ReaderPage> {
             ],
           ),
         );
+      }
+    } on OcrCancelled {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        _message('OCR cancelled.');
       }
     } catch (error) {
       if (mounted) {
@@ -709,7 +785,14 @@ class _ReaderPageState extends State<ReaderPage> {
                   child: SingleChildScrollView(
                     controller: scrollController,
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                    child: _controls((fn) => setState(fn)),
+                    // The sheet lives in its own route, so it must rebuild
+                    // itself or the slider thumbs would not follow the finger.
+                    child: StatefulBuilder(
+                      builder: (context, setSheetState) => _controls((fn) {
+                        setState(fn);
+                        setSheetState(() {});
+                      }),
+                    ),
                   ),
                 ),
               ],
@@ -841,6 +924,9 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   void dispose() {
+    _saveProgress();
+    WidgetsBinding.instance.removeObserver(this);
+    ScreenAwake.set(false);
     _readingTimer?.cancel();
     _tracker.removeListener(_onTrackerUpdate);
     _tracker.dispose();
@@ -966,18 +1052,61 @@ class TextDocumentReaderPage extends StatefulWidget {
   State<TextDocumentReaderPage> createState() => _TextDocumentReaderPageState();
 }
 
-class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
-  late final Future<String> _document;
+class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> with WidgetsBindingObserver {
+  late final Future<List<String>> _document;
+  final ScrollController _scroll = ScrollController();
   double _fontSize = 18, _dim = 0.16, _focusY = 0.44, _focusHeight = 0.20;
+  double? _savedFraction;
+  bool _positionRestored = false;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _document = DocumentService.extractText(widget.path);
+    _document = _loadBlocks();
+    WidgetsBinding.instance.addObserver(this);
+    ScreenAwake.set(true);
     _timer = Timer.periodic(Duration(seconds: widget.secondsPerLine), (_) {
       if (!mounted) return;
       setState(() => _focusY = _focusY > 0.84 ? 0.16 : (_focusY + 0.012));
+    });
+  }
+
+  /// Reads the document off the UI thread and splits it into display blocks,
+  /// so a long book is shown by a lazily built list rather than one huge widget.
+  Future<List<String>> _loadBlocks() async {
+    _savedFraction = await ReadingProgress.load(widget.path);
+    final text = await DocumentService.extractText(widget.path);
+    return DocumentService.splitIntoBlocks(text);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _saveProgress();
+  }
+
+  /// Saves the scroll position as a fraction of the document (approximate for
+  /// very long lists, whose total height is estimated while scrolling).
+  void _saveProgress() {
+    if (!_scroll.hasClients) return;
+    final max = _scroll.position.maxScrollExtent;
+    if (max <= 0) return;
+    var fraction = _scroll.position.pixels / max;
+    if (fraction < 0) fraction = 0;
+    if (fraction > 1) fraction = 1;
+    unawaited(ReadingProgress.save(widget.path, fraction));
+  }
+
+  void _restorePositionOnce() {
+    if (_positionRestored) return;
+    _positionRestored = true;
+    final fraction = _savedFraction;
+    if (fraction == null || fraction <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final max = _scroll.position.maxScrollExtent;
+      final target = fraction * max;
+      _scroll.jumpTo(target > max ? max : target);
     });
   }
 
@@ -995,22 +1124,33 @@ class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
           minChildSize: 0.22,
           maxChildSize: 0.86,
           builder: (context, scrollController) => SafeArea(
-            child: ListView(
-              controller: scrollController,
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-              children: [
-                Center(child: Container(width: 42, height: 5, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(8)))),
-                const SizedBox(height: 18),
-                _controlSlider('SURROUNDING DIM', _dim, 0, 0.60, (value) => setState(() => _dim = value)),
-                _controlSlider('FOCUS POSITION', _focusY, 0.08, 0.92, (value) => setState(() => _focusY = value)),
-                _controlSlider('FOCUS HEIGHT', _focusHeight, 0.10, 0.36, (value) => setState(() => _focusHeight = value)),
-                _controlSlider('TEXT SIZE', _fontSize, 14, 30, (value) => setState(() => _fontSize = value), suffix: ' px'),
-                TextButton.icon(
-                  onPressed: () => setState(() { _dim = 0.16; _focusY = 0.44; _focusHeight = 0.20; _fontSize = 18; }),
-                  icon: const Icon(Icons.restart_alt),
-                  label: const Text('Reset reading controls'),
-                ),
-              ],
+            // The sheet lives in its own route, so it rebuilds itself when a
+            // value changes; otherwise the slider thumbs would not move.
+            child: StatefulBuilder(
+              builder: (context, setSheetState) {
+                void update(VoidCallback change) {
+                  setState(change);
+                  setSheetState(() {});
+                }
+
+                return ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                  children: [
+                    Center(child: Container(width: 42, height: 5, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(8)))),
+                    const SizedBox(height: 18),
+                    _controlSlider('SURROUNDING DIM', _dim, 0, 0.60, (value) => update(() => _dim = value)),
+                    _controlSlider('FOCUS POSITION', _focusY, 0.08, 0.92, (value) => update(() => _focusY = value)),
+                    _controlSlider('FOCUS HEIGHT', _focusHeight, 0.10, 0.36, (value) => update(() => _focusHeight = value)),
+                    _controlSlider('TEXT SIZE', _fontSize, 14, 30, (value) => update(() => _fontSize = value), suffix: ' px'),
+                    TextButton.icon(
+                      onPressed: () => update(() { _dim = 0.16; _focusY = 0.44; _focusHeight = 0.20; _fontSize = 18; }),
+                      icon: const Icon(Icons.restart_alt),
+                      label: const Text('Reset reading controls'),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -1031,8 +1171,21 @@ class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
 
   @override
   void dispose() {
+    _saveProgress();
+    WidgetsBinding.instance.removeObserver(this);
+    ScreenAwake.set(false);
     _timer?.cancel();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  Widget _block(String block) {
+    if (block.isEmpty) return SizedBox(height: _fontSize * 0.9);
+    return Text(
+      block,
+      textDirection: DocumentService.isRtlText(block) ? TextDirection.rtl : TextDirection.ltr,
+      style: TextStyle(fontSize: _fontSize, height: 1.72, color: const Color(0xFF29332F)),
+    );
   }
 
   @override
@@ -1044,7 +1197,7 @@ class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
             IconButton(tooltip: 'Reading controls', onPressed: _showControls, icon: const Icon(Icons.tune_rounded)),
           ],
         ),
-        body: FutureBuilder<String>(
+        body: FutureBuilder<List<String>>(
           future: _document,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
@@ -1058,25 +1211,31 @@ class _TextDocumentReaderPageState extends State<TextDocumentReaderPage> {
                 ),
               );
             }
-            final text = snapshot.data ?? '';
-            if (text.trim().isEmpty) return const Center(child: Text('This document contains no extractable text.'));
+            final blocks = snapshot.data ?? const <String>[];
+            if (blocks.isEmpty) return const Center(child: Text('This document contains no extractable text.'));
+            _restorePositionOnce();
             return LayoutBuilder(
               builder: (context, constraints) {
                 final bandHeight = constraints.maxHeight * _focusHeight;
                 final top = (constraints.maxHeight * _focusY - bandHeight / 2)
                     .clamp(0.0, constraints.maxHeight - bandHeight).toDouble();
-                final rtl = RegExp(r'[\u0600-\u06FF]').hasMatch(text);
                 return Stack(
                   children: [
                     Positioned.fill(
                       child: Container(
                         color: const Color(0xFFFFFEFB),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(26, 30, 26, 54),
-                          child: SelectableText(
-                            text,
-                            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-                            style: TextStyle(fontSize: _fontSize, height: 1.72, color: const Color(0xFF29332F)),
+                        child: NotificationListener<ScrollEndNotification>(
+                          onNotification: (_) {
+                            _saveProgress();
+                            return false;
+                          },
+                          child: SelectionArea(
+                            child: ListView.builder(
+                              controller: _scroll,
+                              padding: const EdgeInsets.fromLTRB(26, 30, 26, 54),
+                              itemCount: blocks.length,
+                              itemBuilder: (context, index) => _block(blocks[index]),
+                            ),
                           ),
                         ),
                       ),
