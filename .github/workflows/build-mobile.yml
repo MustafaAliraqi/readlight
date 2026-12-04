@@ -210,6 +210,17 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+      - name: TEMP print pubspec.lock as annotations
+        if: steps.lock.outputs.committed == 'false'
+        run: |
+          python3 - <<'PY2'
+          data = open('pubspec.lock').read()
+          size = 20000
+          chunks = [data[i:i + size] for i in range(0, len(data), size)]
+          for n, chunk in enumerate(chunks, 1):
+              msg = chunk.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::notice title=pubspec.lock part {n}/{len(chunks)}::{msg}')
+          PY2
       - name: Upload generated pubspec.lock
         if: steps.lock.outputs.committed == 'false'
         uses: actions/upload-artifact@v4
