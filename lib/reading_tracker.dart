@@ -11,12 +11,33 @@ class ReadingTracker extends ChangeNotifier {
   final FaceDetector _detector = FaceDetector(options: FaceDetectorOptions(
     performanceMode: FaceDetectorMode.fast,
     enableLandmarks: true,
-    enableContours: true,
+    // Contours are not used, and ML Kit advises against combining contour
+    // detection with face tracking (tracking is also unnecessary here because
+    // only the largest face of each frame is used).
     enableClassification: true,
-    enableTracking: true,
   ));
   bool running = false, busy = false, calibrated = false, _disposed = false;
-  void _notify() { if (!_disposed) notifyListeners(); }
+  String _lastStatus = '';
+  double _lastFocus = -1;
+  bool _lastCalibrated = false, _lastRunning = false;
+
+  /// Camera frames arrive ~30 times a second. Only wake the UI when something
+  /// the UI shows has actually changed.
+  void _notify({bool force = false}) {
+    if (_disposed) return;
+    if (!force &&
+        status == _lastStatus &&
+        (_filtered - _lastFocus).abs() < 0.001 &&
+        calibrated == _lastCalibrated &&
+        running == _lastRunning) {
+      return;
+    }
+    _lastStatus = status;
+    _lastFocus = _filtered;
+    _lastCalibrated = calibrated;
+    _lastRunning = running;
+    notifyListeners();
+  }
   String status = 'Camera off';
   double _neutralPitch = 0, _filtered = 0.46;
   final List<double> _calibration = [];
@@ -40,9 +61,10 @@ class ReadingTracker extends ChangeNotifier {
       status = 'Look at your usual reading position, then calibrate';
       _notify();
     } catch (e) {
-      status = 'Camera unavailable: permission or device error';
+      // stop() resets the status to 'Camera off', so set the real reason after.
       await stop();
-      _notify();
+      status = 'Camera unavailable: permission or device error';
+      _notify(force: true);
     }
   }
 
@@ -50,7 +72,7 @@ class ReadingTracker extends ChangeNotifier {
     _calibration.clear();
     calibrated = false;
     status = 'Hold your normal reading posture for 2 seconds';
-    _notify();
+    _notify(force: true);
     // Calibration samples are collected from subsequent frames.
   }
 
@@ -112,7 +134,7 @@ class ReadingTracker extends ChangeNotifier {
     await camera?.dispose();
     camera = null;
     status = 'Camera off';
-    _notify();
+    _notify(force: true);
   }
 
   @override

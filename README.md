@@ -17,20 +17,24 @@ PDFs retain their page layout and use the PDF viewer. Other document formats are
 
 - Browse supported files using the iOS or Android file picker.
 - Paste a **direct HTTPS download link** to a supported document.
-- Downloads are limited to 150 MB and saved in the app's persistent `Readlight` documents folder.
-- Imported files are copied into the same app library, so they remain available offline.
+- Downloads are limited to 150 MB and saved in the app's persistent `Readlight` documents folder. A download can be cancelled at any time.
+- Links must be HTTPS, and so must every redirect they follow. The downloaded content is checked against the file type it claims to be, so a web page or sign-in page saved under a `.pdf` name is rejected instead of being stored.
+- Imported files are moved into the same app library (no second copy is kept), so they remain available offline. Importing the same file again reuses the stored copy.
 - Recently opened files are listed on the home screen. You can remove an item from the recent list or delete its local copy.
 - Use the share action in a reader to export the original file through the system share sheet (including Save to Files where available).
 
-A link to a web page or a cloud-drive preview page is not necessarily a direct file link. The server must return a supported document file.
+A link to a web page or a cloud-drive preview page is not necessarily a direct file link. The server must return a supported document file; a page that is not a document is refused.
 
 ## Reading features
 
 - PDF viewing with pinch zoom and page navigation.
 - Adjustable focus band, surrounding dim level, and band height.
 - Draggable focus guide and full-screen fit or landscape modes.
-- Text reading for EPUB, DOCX, ODT, PPTX, XLSX, TXT, Markdown, HTML, RTF, CSV, and JSON.
+- Text reading for EPUB, DOCX, ODT, PPTX, XLSX, TXT, Markdown, HTML, RTF, CSV, and JSON. Documents are parsed in the background and shown in a lazily built list, so long books stay responsive.
+- Per-paragraph text direction: an English document with a few Arabic words stays left-to-right, and Arabic paragraphs are right-to-left. Legacy Arabic text files (Windows-1256) and RTF files with Arabic text are read correctly.
 - Adjustable text size and reading controls for text-based documents.
+- Readlight remembers where you stopped: the page for PDFs, and the approximate position for text documents (very long documents are positioned by an estimate, so the spot can be slightly off).
+- The screen stays on while a document is open, so slow focus-guide steps are not interrupted by the screen timeout.
 - Easy (5-second) or Hard (200-second) focus-guide intervals.
 - Optional front-camera assistance using on-device face/head estimation.
 
@@ -40,7 +44,7 @@ OCR can recognize text from scanned PDF pages and imported images. Processing is
 
 **Language limitation:** this build uses ML Kit's Latin-script recognizer. It is suitable for English and other Latin-script text, but Arabic OCR is not included yet. The OCR feature does not translate text; it extracts characters that the recognizer can read.
 
-For a PDF, the OCR action processes all pages and shows the recognized text in a copyable result window. For an image, open the image and tap **Recognize text in image**.
+For a PDF, the OCR action processes all pages (one at a time, and it can be cancelled) and shows the recognized text in a copyable result window. For an image, open the image and tap **Recognize text in image**.
 
 ## Camera tracking: limitations
 
@@ -59,6 +63,8 @@ A positive hardware capability result must not be interpreted as active 3D eye t
 2. Open the APK and approve installation from that source if Android asks.
 3. Camera access is only needed when you enable camera assistance.
 
+Updating over an installed copy requires that both APKs are signed with the same key. Release builds are signed with a fixed key once the signing secrets are configured (see [release signing](docs/RELEASE_SIGNING.md)); builds made before that was set up used a temporary key and must be uninstalled first, which also removes the on-device library.
+
 ### iOS
 The release contains `Readlight-unsigned.ipa`. It is an **unsigned build**, not an App Store-ready or directly installable IPA. Sign it with an Apple developer certificate and provisioning profile, or use a compatible sideloading workflow.
 
@@ -74,7 +80,9 @@ flutter test
 flutter run
 ```
 
-GitHub Actions runs analysis, tests, and Android/iOS builds. Successful pushes to `main` publish an Android APK and an unsigned iOS IPA as a GitHub Release.
+GitHub Actions runs analysis, tests, and Android/iOS builds. Successful pushes to `main` publish an Android APK and an unsigned iOS IPA as a GitHub Release. The release tag and title come from the `version:` in `pubspec.yaml`, and the release text from `.github/release-notes.md`; bump the version and update the notes for each release.
+
+Commit `pubspec.lock` (the first CI run uploads it as the `pubspec-lock` artifact if it is missing) so dependency versions are the same on every build.
 
 ## Privacy
 

@@ -5,6 +5,23 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfx/pdfx.dart';
 
+/// Thrown when the person cancels OCR.
+class OcrCancelled implements Exception {
+  const OcrCancelled();
+
+  @override
+  String toString() => 'OCR cancelled.';
+}
+
+/// Lets the UI stop a running OCR job between pages.
+class OcrCancelToken {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() => _cancelled = true;
+}
+
 class OcrService {
   /// ML Kit's bundled on-device recognizer currently uses the Latin script.
   /// Arabic OCR needs a separate Arabic language model and is not claimed here.
@@ -23,6 +40,7 @@ class OcrService {
     String pdfPath, {
     int? onlyPage,
     void Function(int completed, int total)? onProgress,
+    OcrCancelToken? cancelToken,
   }) async {
     final document = await PdfDocument.openFile(pdfPath);
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
@@ -33,6 +51,9 @@ class OcrService {
 
     try {
       for (var pageNumber = firstPage; pageNumber <= lastPage; pageNumber++) {
+        if (cancelToken != null && cancelToken.isCancelled) {
+          throw const OcrCancelled();
+        }
         final page = await document.getPage(pageNumber);
         try {
           final rendered = await page.render(
