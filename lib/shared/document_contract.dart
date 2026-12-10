@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 
 /// Stable, portable identity for the exact bytes of an imported document.
@@ -24,7 +24,7 @@ class DocumentManifest {
   final int byteLength;
 
   static Future<DocumentManifest> fromFile(File file) async {
-    final digest = await sha256.bind(file.openRead()).first;
+    final digest = await crypto.sha256.bind(file.openRead()).first;
     final hash = digest.toString();
     final name = p.basename(file.path);
     final extension = p.extension(name).replaceFirst('.', '').toLowerCase();
