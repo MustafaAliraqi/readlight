@@ -65,7 +65,7 @@ class DocumentManifest {
       throw const FormatException('Invalid document manifest.');
     }
     return DocumentManifest(
-      schemaVersion: version as int,
+      schemaVersion: version,
       documentId: id as String,
       sha256: hash,
       fileName: fileName,
@@ -154,7 +154,6 @@ class ReadingAnnotation {
   });
 
   static const int currentSchemaVersion = 1;
-
   final int schemaVersion;
   final String id;
   final String documentId;
@@ -187,7 +186,7 @@ class ReadingAnnotation {
     if (version is! int || version != currentSchemaVersion ||
         id is! String || id.isEmpty ||
         documentId is! String ||
-        !RegExp(r'^sha256:[a-f0-9]{64}
+        !RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch(documentId) ||
         anchor is! Map || quote is! String || note is! String ||
         createdAt is! String || updatedAt is! String) {
       throw const FormatException('Invalid reading annotation.');
@@ -199,27 +198,13 @@ class ReadingAnnotation {
     }
     return ReadingAnnotation(
       schemaVersion: version,
-      id: id, documentId: documentId,
+      id: id,
+      documentId: documentId,
       anchor: DocumentAnchor.fromJson(Map<String, Object?>.from(anchor)),
-      quote: quote, note: note,
-      createdAt: created.toUtc(), updatedAt: updated.toUtc(),
-    );
-  }
-}).hasMatch(documentId) ||
-        anchor is! Map || quote is! String || note is! String ||
-        createdAt is! String || updatedAt is! String) {
-      throw const FormatException('Invalid reading annotation.');
-    }
-    final created = DateTime.tryParse(createdAt);
-    final updated = DateTime.tryParse(updatedAt);
-    if (created == null || updated == null) {
-      throw const FormatException('Invalid annotation timestamps.');
-    }
-    return ReadingAnnotation(
-      id: id, documentId: documentId,
-      anchor: DocumentAnchor.fromJson(Map<String, Object?>.from(anchor)),
-      quote: quote, note: note,
-      createdAt: created.toUtc(), updatedAt: updated.toUtc(),
+      quote: quote,
+      note: note,
+      createdAt: created.toUtc(),
+      updatedAt: updated.toUtc(),
     );
   }
 }
