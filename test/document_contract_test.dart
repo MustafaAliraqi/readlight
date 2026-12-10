@@ -54,9 +54,9 @@ void main() {
 
   test('annotation round-trips with its source anchor', () {
     final created = DateTime.utc(2026, 12, 10);
+    final hash = List<String>.filled(64, 'a').join();
     final annotation = ReadingAnnotation(
-      id: 'note-1',
-      documentId: 'sha256:${List<String>.filled(64, 'a').join()}',
+      id: 'note-1', documentId: 'sha256:$hash',
       anchor: const DocumentAnchor(pageNumber: 2, blockId: 'p2-b3'),
       quote: 'A quoted passage', note: 'My note',
       createdAt: created, updatedAt: created,
