@@ -16,9 +16,9 @@ void main() {
   });
 
   test('portable progress rejects invalid IDs and fractions', () async {
-    expect(() => ReadingProgress.loadForDocumentId('book.pdf'), throwsArgumentError);
+    await expectLater(ReadingProgress.loadForDocumentId('book.pdf'), throwsArgumentError);
     final hash = List<String>.filled(64, 'c').join();
     final id = 'sha256:$hash';
-    expect(() => ReadingProgress.saveForDocumentId(id, 1.5), throwsArgumentError);
+    await expectLater(ReadingProgress.saveForDocumentId(id, 1.5), throwsArgumentError);
   });
 }
