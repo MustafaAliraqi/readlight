@@ -48,7 +48,7 @@ class DocumentManifest {
 
   factory DocumentManifest.fromJson(Map<String, Object?> json) {
     final version = json['schema_version'];
-    if (version != currentSchemaVersion) {
+    if (version is! int || version != currentSchemaVersion) {
       throw FormatException('Unsupported document manifest schema: $version');
     }
     final hash = json['sha256'];
@@ -149,9 +149,13 @@ class ReadingAnnotation {
   const ReadingAnnotation({
     required this.id, required this.documentId, required this.anchor,
     required this.createdAt, required this.updatedAt,
+    this.schemaVersion = currentSchemaVersion,
     this.quote = '', this.note = '',
   });
 
+  static const int currentSchemaVersion = 1;
+
+  final int schemaVersion;
   final String id;
   final String documentId;
   final DocumentAnchor anchor;
@@ -161,6 +165,7 @@ class ReadingAnnotation {
   final DateTime updatedAt;
 
   Map<String, Object?> toJson() => {
+        'schema_version': schemaVersion,
         'id': id,
         'document_id': documentId,
         'anchor': anchor.toJson(),
@@ -171,6 +176,7 @@ class ReadingAnnotation {
       };
 
   factory ReadingAnnotation.fromJson(Map<String, Object?> json) {
+    final version = json['schema_version'];
     final id = json['id'];
     final documentId = json['document_id'];
     final anchor = json['anchor'];
@@ -178,8 +184,28 @@ class ReadingAnnotation {
     final note = json['note'];
     final createdAt = json['created_at'];
     final updatedAt = json['updated_at'];
-    if (id is! String || id.isEmpty ||
-        documentId is! String || !documentId.startsWith('sha256:') ||
+    if (version is! int || version != currentSchemaVersion ||
+        id is! String || id.isEmpty ||
+        documentId is! String ||
+        !RegExp(r'^sha256:[a-f0-9]{64}
+        anchor is! Map || quote is! String || note is! String ||
+        createdAt is! String || updatedAt is! String) {
+      throw const FormatException('Invalid reading annotation.');
+    }
+    final created = DateTime.tryParse(createdAt);
+    final updated = DateTime.tryParse(updatedAt);
+    if (created == null || updated == null) {
+      throw const FormatException('Invalid annotation timestamps.');
+    }
+    return ReadingAnnotation(
+      schemaVersion: version,
+      id: id, documentId: documentId,
+      anchor: DocumentAnchor.fromJson(Map<String, Object?>.from(anchor)),
+      quote: quote, note: note,
+      createdAt: created.toUtc(), updatedAt: updated.toUtc(),
+    );
+  }
+}).hasMatch(documentId) ||
         anchor is! Map || quote is! String || note is! String ||
         createdAt is! String || updatedAt is! String) {
       throw const FormatException('Invalid reading annotation.');
