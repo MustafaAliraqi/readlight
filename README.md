@@ -2,10 +2,11 @@
 
 **Adaptive-focus document reader for iOS and Android**
 
-Readlight is a local-first reading app. It opens documents from the device or from a direct HTTPS link, stores imported files in an on-device library, and lets you keep a bright reading band while dimming the surrounding page.
+Readlight is a local-first reading app. It opens documents from the device or from a direct HTTPS link, stores imported files in an on-device library, and helps preserve reading continuity with a configurable focus band and dimmed surroundings.
+
+Readlight is deliberately a focused reader, not a general-purpose AI research or knowledge-management platform. See [the product boundary](docs/PRODUCT_BOUNDARY.md) and [the split roadmap](docs/SPLIT_ROADMAP.md).
 
 ## Supported formats
-
 - **Books and documents:** PDF, EPUB, DOCX, ODT, TXT, Markdown, HTML, and RTF.
 - **Office files:** PPTX slide text and XLSX worksheet cell values.
 - **Other text files:** CSV and JSON.
@@ -14,78 +15,69 @@ Readlight is a local-first reading app. It opens documents from the device or fr
 PDFs retain their page layout and use the PDF viewer. Other document formats are converted to readable text inside Readlight; complex page layout, embedded images, charts, and some table formatting are not preserved. Older binary Office files such as DOC, XLS, and PPT are not supported in this build.
 
 ## Import and local library
-
 - Browse supported files using the iOS or Android file picker.
 - Paste a **direct HTTPS download link** to a supported document.
-- Downloads are limited to 150 MB and saved in the app's persistent `Readlight` documents folder. A download can be cancelled at any time.
-- Links must be HTTPS, and so must every redirect they follow. The downloaded content is checked against the file type it claims to be, so a web page or sign-in page saved under a `.pdf` name is rejected instead of being stored.
-- Imported files are moved into the same app library (no second copy is kept), so they remain available offline. Importing the same file again reuses the stored copy.
+- Downloads are limited to 150 MB and saved in the app's persistent Readlight documents folder. A download can be cancelled at any time.
+- Links and redirects must use HTTPS. Downloaded content is checked against its claimed file type, so a web page or sign-in page saved under a PDF name is rejected.
+- Imported files are stored in the app library and remain available offline. Importing the same file again reuses the stored copy.
 - Recently opened files are listed on the home screen. You can remove an item from the recent list or delete its local copy.
-- Use the share action in a reader to export the original file through the system share sheet (including Save to Files where available).
+- Use the share action in a reader to export the original file through the system share sheet.
 
-A link to a web page or a cloud-drive preview page is not necessarily a direct file link. The server must return a supported document file; a page that is not a document is refused.
+A web page or cloud-drive preview page is not necessarily a direct file link. The server must return a supported document file.
 
 ## Reading features
-
 - PDF viewing with pinch zoom and page navigation.
 - Adjustable focus band, surrounding dim level, and band height.
 - Draggable focus guide and full-screen fit or landscape modes.
-- Text reading for EPUB, DOCX, ODT, PPTX, XLSX, TXT, Markdown, HTML, RTF, CSV, and JSON. Documents are parsed in the background and shown in a lazily built list, so long books stay responsive.
-- Per-paragraph text direction: an English document with a few Arabic words stays left-to-right, and Arabic paragraphs are right-to-left. Legacy Arabic text files (Windows-1256) and RTF files with Arabic text are read correctly.
+- Text reading for EPUB, DOCX, ODT, PPTX, XLSX, TXT, Markdown, HTML, RTF, CSV, and JSON.
+- Per-paragraph text direction, including right-to-left Arabic paragraphs.
 - Adjustable text size and reading controls for text-based documents.
-- Readlight remembers where you stopped: the page for PDFs, and the approximate position for text documents (very long documents are positioned by an estimate, so the spot can be slightly off).
-- The screen stays on while a document is open, so slow focus-guide steps are not interrupted by the screen timeout.
+- Reading progress: page for PDFs and approximate position for text documents.
+- Screen-awake support while a document is open.
 - Easy (5-second) or Hard (200-second) focus-guide intervals.
-- Optional front-camera assistance using on-device face/head estimation.
+- Optional front-camera assistance using on-device face/head estimation. This is experimental, not precise pupil or word tracking.
 
 ## OCR
+OCR recognizes text from scanned PDF pages and imported images using on-device Google ML Kit.
 
-OCR can recognize text from scanned PDF pages and imported images. Processing is performed on-device using Google ML Kit.
+**Language limitation:** this build uses the Latin-script recognizer. It is suitable for English and other Latin-script text, but Arabic OCR is not included yet. OCR extracts text; it does not translate it.
 
-**Language limitation:** this build uses ML Kit's Latin-script recognizer. It is suitable for English and other Latin-script text, but Arabic OCR is not included yet. The OCR feature does not translate text; it extracts characters that the recognizer can read.
-
-For a PDF, the OCR action processes all pages (one at a time, and it can be cancelled) and shows the recognized text in a copyable result window. For an image, open the image and tap **Recognize text in image**.
-
-## Camera tracking: limitations
-
+## Camera tracking limitations
 The camera assistance estimates reading movement from face/head landmarks. It is not true pupil tracking and does not identify the exact word being read. Eye-only movement, head pose, lighting, camera angle, and posture can affect the estimate.
+- iOS checks whether ARKit face tracking is supported; live ARKit eye transforms are not connected.
+- Android checks whether a front-facing Camera2 camera advertises depth output; it does not capture a depth stream.
+- Fallback is RGB camera plus on-device ML Kit face/head estimation.
 
-- **iOS:** Readlight checks whether ARKit face tracking is supported. Live ARKit eye transforms are not connected.
-- **Android:** Readlight checks whether a front-facing Camera2 camera advertises depth output. It does not capture a depth stream.
-- **Fallback:** RGB camera plus on-device ML Kit face/head estimation.
+A positive hardware capability result must not be interpreted as active 3D eye tracking. Manual focus controls remain available. See [sensor architecture](docs/SENSOR_ARCHITECTURE.md).
 
-A positive hardware capability result must not be interpreted as active 3D eye tracking. Manual focus controls remain available at all times. See [sensor architecture](docs/SENSOR_ARCHITECTURE.md).
+## Product boundary and data exchange
+Readlight remains useful without an account, API key, cloud AI service, or companion application. Cloud-based knowledge analysis, cross-book reasoning, MCP integrations, OAuth connections, and AI agents belong in a separate standalone application.
+
+The apps will exchange versioned document identities and user annotations rather than sharing private application databases. See [the shared data contract](docs/SHARED_DATA_CONTRACT.md).
 
 ## Install
-
 ### Android
-1. Download `app-release.apk` from the [latest Readlight release](https://github.com/MustafaAliraqi/readlight/releases/latest).
+1. Download app-release.apk from the [latest Readlight release](https://github.com/MustafaAliraqi/readlight/releases/latest).
 2. Open the APK and approve installation from that source if Android asks.
 3. Camera access is only needed when you enable camera assistance.
 
-Updating over an installed copy requires that both APKs are signed with the same key. Release builds are signed with a fixed key once the signing secrets are configured (see [release signing](docs/RELEASE_SIGNING.md)); builds made before that was set up used a temporary key and must be uninstalled first, which also removes the on-device library.
+Updating requires APKs signed with the same key. See [release signing](docs/RELEASE_SIGNING.md).
 
 ### iOS
-The release contains `Readlight-unsigned.ipa`. It is an **unsigned build**, not an App Store-ready or directly installable IPA. Sign it with an Apple developer certificate and provisioning profile, or use a compatible sideloading workflow.
+The release contains Readlight-unsigned.ipa. It is an unsigned build, not an App Store-ready or directly installable IPA. Sign it with an Apple developer certificate and provisioning profile, or use a compatible sideloading workflow.
 
 ## Build from source
-
 Requirements: Flutter 3.41.3, Android SDK/JDK 17 for Android builds, and macOS with Xcode for iOS builds.
 
-```sh
-flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
-flutter pub get
-flutter analyze
-flutter test
-flutter run
-```
+    flutter create . --platforms=android,ios --org com.mustafa.readlight --project-name readlight
+    flutter pub get
+    flutter analyze
+    flutter test
+    flutter run
 
-GitHub Actions runs analysis, tests, and Android/iOS builds. Successful pushes to `main` publish an Android APK and an unsigned iOS IPA as a GitHub Release. The release tag and title come from the `version:` in `pubspec.yaml`, and the release text from `.github/release-notes.md`; bump the version and update the notes for each release.
-
-Commit `pubspec.lock` (the first CI run uploads it as the `pubspec-lock` artifact if it is missing) so dependency versions are the same on every build.
+GitHub Actions runs analysis, tests, and Android/iOS builds. Successful pushes to main publish an Android APK and an unsigned iOS IPA as a GitHub Release. Commit pubspec.lock so dependency versions are consistent.
 
 ## Privacy
-
 - Imported and downloaded documents are stored locally in the app's documents directory.
 - OCR runs on-device; documents and recognized text are not uploaded by the OCR feature.
 - Camera use is optional and starts only after the user enables it.
