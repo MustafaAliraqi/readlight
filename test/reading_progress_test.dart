@@ -4,11 +4,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('portable progress is keyed by content identity', () async {
-    final id = 'sha256:${List<String>.filled(64, 'b').join()}';
+    final hash = List<String>.filled(64, 'b').join();
+    final id = 'sha256:$hash';
     await ReadingProgress.saveForDocumentId(id, 0.42);
     expect(await ReadingProgress.loadForDocumentId(id), 0.42);
     await ReadingProgress.clearForDocumentId(id);
@@ -17,7 +17,8 @@ void main() {
 
   test('portable progress rejects invalid IDs and fractions', () async {
     expect(() => ReadingProgress.loadForDocumentId('book.pdf'), throwsArgumentError);
-    final id = 'sha256:${List<String>.filled(64, 'c').join()}';
+    final hash = List<String>.filled(64, 'c').join();
+    final id = 'sha256:$hash';
     expect(() => ReadingProgress.saveForDocumentId(id, 1.5), throwsArgumentError);
   });
 }
