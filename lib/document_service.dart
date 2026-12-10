@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'text_extraction.dart';
+import 'shared/document_contract.dart';
 
 /// Thrown when the person cancels a download.
 class DownloadCancelled implements Exception {
@@ -31,6 +32,12 @@ class DownloadCancelToken {
 }
 
 class DocumentService {
+  /// Creates the portable cross-app identity for a stored source document.
+  /// Hashing is explicit so callers can do it at import/export boundaries,
+  /// not on every scroll-progress update.
+  static Future<DocumentManifest> manifestFor(String filePath) =>
+      DocumentManifest.fromFile(File(filePath));
+
   static const supportedExtensions = <String>[
     'pdf', 'docx', 'odt', 'epub', 'txt', 'md', 'markdown',
     'rtf', 'html', 'htm', 'pptx', 'xlsx', 'csv', 'json',
